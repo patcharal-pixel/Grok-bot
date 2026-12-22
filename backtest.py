@@ -30,6 +30,7 @@ UNIVERSE = ["AAPL", "MSFT", "NVDA", "AMZN", "META", "GOOGL", "TSLA", "AVGO", "AM
             "ADBE", "QCOM", "TXN", "MU", "PLTR", "UBER", "SHOP", "COIN", "SMCI", "BA",
             "CAT", "GE", "F", "GM", "T", "VZ", "PFE", "MRK", "NKE", "SBUX",
             "SPY", "QQQ", "IWM", "DIA", "XLK", "XLF", "XLE", "XLV", "GLD", "TLT"]
+EXTRA = ["EFA", "AGG", "BIL"]   # ใช้เฉพาะแบบ G (Dual Momentum) ไม่อยู่ในรายชื่อหุ้นที่บอทเลือกซื้อ
 BENCH = "SPY"
 START_EQUITY, SLIPPAGE, SPLIT = 100_000.0, 0.0005, 0.6
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backtest.json")
@@ -46,6 +47,11 @@ VARIANTS = [
     ("D", "C + ถือ 8 ตัว", "เหมือน C แต่ถือได้สูงสุด 8 ตัว", {"regime": True, "exit": "trail", "max_positions": 8}),
     ("E", "B + ถือ 8 ตัว", "กรองตลาด เป้า 3R ถือได้ 8 ตัว", {"regime": True, "max_positions": 8}),
 ]
+OTHER = [
+    ("F", "Momentum รายเดือน", "ทุกต้นเดือนถือ 8 ตัวที่ขึ้นแรงสุดรอบ 12 เดือน (ไม่นับเดือนล่าสุด) เมื่อ SPY เหนือเส้น 200 วัน", "mom"),
+    ("G", "Dual Momentum", "ทุกต้นเดือนถือ SPY หรือ EFA ตัวที่แรงกว่าในรอบ 12 เดือน ถ้าแพ้เงินสด (BIL) ย้ายไปพันธบัตร AGG", "gem"),
+    ("H", "RSI(2) ซื้อตอนย่อ", "ซื้อหุ้นเหนือเส้น 200 วันที่ RSI(2) < 10 และต่ำกว่าเส้น 5 วัน ขายเมื่อปิดเหนือเส้น 5 วัน ถือได้ 8 ตัว", "rsi"),
+]
 
 def fetch(years):
     key, sec = os.environ["APCA_API_KEY_ID"], os.environ["APCA_API_SECRET_KEY"]
@@ -54,7 +60,7 @@ def fetch(years):
     start = end - dt.timedelta(days=int(years * 365) + 330)
     for feed in (DataFeed.SIP, DataFeed.IEX):
         try:
-            req = StockBarsRequest(symbol_or_symbols=UNIVERSE, timeframe=TimeFrame.Day,
+            req = StockBarsRequest(symbol_or_symbols=UNIVERSE + EXTRA, timeframe=TimeFrame.Day,
                                    start=start, end=end, feed=feed, adjustment=Adjustment.ALL)
             df = client.get_stock_bars(req).df
             print(f"ดึงข้อมูลจาก feed {feed.value}: {len(df)} แท่ง")
@@ -77,6 +83,13 @@ def indicators(df):
         d["sma50"] = c.rolling(50).mean()
         d["sma200"] = c.rolling(200).mean()
         d["ret20"] = c / c.shift(20) - 1
+        d["sma5"] = c.rolling(5).mean()
+        d["mom12_1"] = c.shift(21) / c.shift(252) - 1
+        d["ret12"] = c / c.shift(252) - 1
+        ch = c.diff()
+        up = ch.clip(lower=0).ewm(alpha=0.5, adjust=False).mean()
+        dn = (-ch.clip(upper=0)).ewm(alpha=0.5, adjust=False).mean()
+        d["rsi2"] = 100 - 100 / (1 + up / dn.replace(0, 1e-9))
         atr_pct = d["atr"] / c * 100
         sc = 50 + (d["ret20"] * 300).clip(-30, 30) + ((c > d["sma50"]) * 20 - 10) \
              + ((d["sma50"] > d["sma200"]) * 10 - 5) - ((atr_pct - 4).clip(lower=0) * 3)
@@ -171,7 +184,7 @@ def simulate(P, D, days):
         factor = 0.5 if (dd > P["dd_half"] or (len(last3) == 3 and all(x < 0 for x in last3))) else 1.0
         cands = []
         for s, t in D.items():
-            if s in pos or d not in t.index or stopped.get(s) == d:
+            if s not in UNIVERSE or s in pos or d not in t.index or stopped.get(s) == d:
                 continue
             r = t.loc[d]
             if pd.isna(r["sma200"]) or pd.isna(r["atr"]) or pd.isna(r["ret20"]) or r["close"] < P["min_price"]:
@@ -181,6 +194,90 @@ def simulate(P, D, days):
         cands.sort(reverse=True)
         pending = [(s, factor) for _, s in cands[: P["max_positions"] - len(pos)]]
     return curve, trades, pos
+
+def simulate_target(kind, D, days):
+    """พอร์ตแบบถือตามรายชื่อเป้าหมาย: ตัดสินใจตอนปิดตลาด ทำรายการที่ราคาเปิดวันถัดไป"""
+    cash, hold, trades, curve, pending = START_EQUITY, {}, [], [], None
+
+    def px(s, d, col):
+        t = D.get(s)
+        if t is None or d not in t.index:
+            return None
+        v = t.at[d, col]
+        return None if pd.isna(v) else float(v)
+
+    weight = {"mom": 1 / 8, "rsi": 1 / 8, "gem": 0.995}[kind]
+    for i, d in enumerate(days):
+        if pending is not None:
+            for s in [s for s in hold if s not in pending]:          # ขายตัวที่ไม่อยู่ในรายชื่อใหม่
+                o = px(s, d, "open")
+                if o is None:
+                    continue
+                h = hold.pop(s); ex = o * (1 - SLIPPAGE)
+                cash += h["qty"] * ex
+                trades.append({"symbol": s, "in": str(h["opened"].date()), "out": str(d.date()), "entry": round(h["entry"], 2),
+                               "exit": round(ex, 2), "qty": h["qty"], "pnl": round((ex - h["entry"]) * h["qty"], 2),
+                               "r": None, "pct": round((ex / h["entry"] - 1) * 100, 2), "why": pending_why})
+            equity = cash + sum(h["qty"] * (px(s, d, "open") or h["entry"]) for s, h in hold.items())
+            for s in pending:
+                if s in hold:
+                    continue
+                o = px(s, d, "open")
+                if o is None:
+                    continue
+                en = o * (1 + SLIPPAGE)
+                qty = math.floor(min(equity * weight, cash) / en)
+                if qty < 1:
+                    continue
+                cash -= qty * en
+                hold[s] = {"qty": qty, "entry": en, "opened": d}
+            pending = None
+        equity = cash + sum(h["qty"] * (px(s, d, "close") or h["entry"]) for s, h in hold.items())
+        curve.append([str(d.date()), round(equity, 2), len(hold)])
+
+        month_end = i + 1 < len(days) and days[i + 1].month != d.month
+        if kind in ("mom", "gem") and not month_end:
+            continue
+        if kind == "mom":
+            sc, s200 = px(BENCH, d, "close"), px(BENCH, d, "sma200")
+            pending_why = "หมุนรายเดือน"
+            if sc is None or s200 is None or sc <= s200:
+                pending = []
+                pending_why = "SPY ต่ำกว่าเส้น 200 วัน"
+                continue
+            ranks = []
+            for s in UNIVERSE:
+                m, c, a = px(s, d, "mom12_1"), px(s, d, "close"), px(s, d, "sma200")
+                if m is not None and c is not None and a is not None and c > a:
+                    ranks.append((m, s))
+            ranks.sort(reverse=True)
+            pending = [s for _, s in ranks[:8]]
+        elif kind == "gem":
+            us, intl, cashr = px("SPY", d, "ret12"), px("EFA", d, "ret12"), px("BIL", d, "ret12")
+            pending_why = "สลับรายเดือน"
+            if us is None:
+                continue
+            if us > (cashr if cashr is not None else 0):
+                pending = ["SPY"] if (intl is None or us >= intl) else ["EFA"]
+            else:
+                pending = ["AGG"]
+        else:  # rsi
+            pending_why = "ปิดเหนือเส้น 5 วัน"
+            keep = [s for s in hold if not ((px(s, d, "close") or 0) > (px(s, d, "sma5") or 1e18))]
+            cands = []
+            for s in UNIVERSE:
+                if s in hold:
+                    continue
+                c, a, r2, s5 = px(s, d, "close"), px(s, d, "sma200"), px(s, d, "rsi2"), px(s, d, "sma5")
+                if None in (c, a, r2, s5) or c < 10:
+                    continue
+                if c > a and r2 < 10 and c < s5:
+                    cands.append((r2, s))
+            cands.sort()
+            pending = keep + [s for _, s in cands[: max(0, 8 - len(keep))]]
+            if set(pending) == set(hold):
+                pending = None
+    return curve, trades
 
 def metrics(values, trades=None):
     x = pd.Series(values, dtype=float)
@@ -196,7 +293,9 @@ def metrics(values, trades=None):
         w = [t for t in trades if t["pnl"] > 0]; lo = [t for t in trades if t["pnl"] <= 0]
         gw, gl = sum(t["pnl"] for t in w), -sum(t["pnl"] for t in lo)
         m.update({"trades_n": len(trades), "win_rate": round(len(w) / len(trades) * 100, 1) if trades else 0,
-                  "avg_r": round(sum(t["r"] for t in trades) / len(trades), 2) if trades else 0,
+                  "avg_r": (round(sum(t["r"] for t in trades if t.get("r") is not None) / len(trades), 2)
+                            if trades and all(t.get("r") is not None for t in trades) else None),
+                  "avg_pct": round(sum(t.get("pct", 0) or 0 for t in trades) / len(trades), 2) if trades else 0,
                   "profit_factor": round(gw / gl, 2) if gl else None,
                   "avg_win": round(gw / len(w), 2) if w else 0, "avg_loss": round(-gl / len(lo), 2) if lo else 0})
     return m
@@ -224,6 +323,18 @@ def run(years):
         eq = [c[1] for c in curve]
         t_in = [t for t in trades if t["out"] < split_date]; t_out = [t for t in trades if t["out"] >= split_date]
         v = {"key": key, "name": name, "desc": desc, "params": P,
+             "full": metrics(eq, trades), "ins": metrics(eq[:cut + 1], t_in), "oos": metrics(eq[cut:], t_out),
+             "exposure_pct": round(sum(1 for c in curve if c[2] > 0) / len(curve) * 100, 1),
+             "curve": eq, "trades": trades[-40:]}
+        out.append(v)
+        f = v["full"]
+        print(f"{key} {name}: {f['return_pct']:+.2f}% DD {f['max_dd_pct']:.2f}% Sharpe {f['sharpe']} "
+              f"เทรด {f['trades_n']} ชนะ {f['win_rate']}% | ช่วงทดลอง {v['ins']['return_pct']:+.2f}% ช่วงทดสอบ {v['oos']['return_pct']:+.2f}%")
+    for key, name, desc, kind in OTHER:
+        curve, trades = simulate_target(kind, D, days)
+        eq = [c[1] for c in curve]
+        t_in = [t for t in trades if t["out"] < split_date]; t_out = [t for t in trades if t["out"] >= split_date]
+        v = {"key": key, "name": name, "desc": desc, "params": {"kind": kind},
              "full": metrics(eq, trades), "ins": metrics(eq[:cut + 1], t_in), "oos": metrics(eq[cut:], t_out),
              "exposure_pct": round(sum(1 for c in curve if c[2] > 0) / len(curve) * 100, 1),
              "curve": eq, "trades": trades[-40:]}

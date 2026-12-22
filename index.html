@@ -49,6 +49,10 @@ td:last-child,th:last-child{text-align:right}
  <div><b>Grok Bot</b><small><span class="dot" id="dot"></span><span id="stat">กำลังโหลด…</span></small></div>
  <div class="eq"><strong id="eqv">–</strong><span id="eqc"></span></div>
 </header>
+<style>.acc{max-width:1240px;margin:0 auto;padding:0 16px 8px;display:none;gap:8px;flex-wrap:wrap}
+.acc button{font:inherit;font-size:14px;min-height:44px;padding:6px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-align:left}
+.acc button[aria-pressed=true]{border-color:var(--g);background:var(--gs)}.acc b{display:block}</style>
+<div class="acc" id="acc"></div>
 <p class="note">ข้อมูลจริงจากบัญชี Paper Trading ของ Alpaca (เงินจำลอง) อัปเดตทุกรอบที่บอทรัน ประมาณทุก 15 นาทีช่วงตลาดสหรัฐเปิด</p>
 <main class="grid">
  <section class="card hubc"><canvas id="hub" aria-label="AI หัวหน้าส่งงานให้ agent แต่ละตัว"></canvas><div class="bub" id="bub">กำลังโหลด…</div></section>
@@ -99,7 +103,7 @@ const usd=v=>v==null?'–':(v<0?'-$':'$')+Math.abs(v).toLocaleString('en-US',{mi
 const fp=v=>(v>=0?'+':'')+Number(v).toFixed(2)+'%';
 const hm=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})};
 const ago=t=>{const m=Math.round((Date.now()-new Date(t))/60000);return m<1?'เมื่อสักครู่':m<60?m+' นาทีที่แล้ว':m<1440?Math.round(m/60)+' ชั่วโมงที่แล้ว':Math.round(m/1440)+' วันที่แล้ว'};
-let S=null,step=0,lastAgentMsg={};
+let S=null,step=0,lastAgentMsg={},ST={},cur='a';
 function line(svg,arr,col){if(arr.length<2){svg.innerHTML='';return}const lo=Math.min(...arr),hi=Math.max(...arr),k=hi-lo||1,n=arr.length-1;
  const pts=arr.map((v,i)=>`${(i/n*100).toFixed(2)},${(38-(v-lo)/k*36).toFixed(2)}`).join(' ');
  svg.innerHTML=`<polygon points="0,40 ${pts} 100,40" fill="${col}" opacity=".12"/><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/>`}
@@ -131,10 +135,20 @@ function replay(){
  hub.set(IDX[r.agent]);agents(IDX[r.agent]);
  $('#bub').innerHTML=`<b>${esc(r.agent)}</b><span class="${esc(r.kind)}">${esc(r.msg)}</span>`;
 }
-async function load(){
- try{const res=await fetch('state.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw 0;S=await res.json();render()}
- catch(e){if(!S){$('#stat').textContent='ยังไม่มีข้อมูล รอบอทรันรอบแรก';$('#bub').textContent='ยังไม่พบ state.json'}}
+async function get(f){try{const r=await fetch(f+'?t='+Date.now(),{cache:'no-store'});return r.ok?await r.json():null}catch(e){return null}}
+function tabs(){
+ const el=$('#acc');if(!ST.b){el.style.display='none';return}
+ el.style.display='flex';
+ el.innerHTML=[['a',ST.a,'A · กฎล้วน'],['b',ST.b,'B · กฎ + Claude']].map(([k,x,l])=>{if(!x)return'';const c=(x.equity/(x.start_equity||x.equity)-1)*100;
+  return`<button type="button" data-acc="${k}" aria-pressed="${k===cur}"><b>${esc(x.label||l)}</b>${usd(x.equity)} <span class="${c>=0?'up':'dn'}">${fp(c)}</span></button>`}).join('');
 }
+async function load(){
+ const [a,b]=await Promise.all([get('state.json'),get('state_b.json')]);
+ if(a)ST.a=a;if(b)ST.b=b;
+ S=ST[cur]||ST.a||null;tabs();
+ if(S)render();else{$('#stat').textContent='ยังไม่มีข้อมูล รอบอทรันรอบแรก';$('#bub').textContent='ยังไม่พบ state.json'}
+}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-acc]');if(!t)return;cur=t.dataset.acc;S=ST[cur];step=0;tabs();render()});
 load();setInterval(load,60000);setInterval(replay,1800);setInterval(()=>S&&($('#stat').textContent=(S.market_open?'ตลาดเปิด':'ตลาดปิด')+' · อัปเดต '+ago(S.updated)),30000);
 }
 </script>

@@ -1,14 +1,14 @@
 """
-Grok-style multi-agent trading bot v2 — PAPER TRADING ONLY (Alpaca)
+Grok-style multi-agent trading bot v3 — PAPER TRADING ONLY (Alpaca)
+กฎแบบ D จาก Backtest: ถือได้ 8 ตัว, กรองตลาดด้วย SPY > เส้น 200 วัน, trailing stop 3×ATR
 
 ทีม AI 6 ตัว:
-  SCAN    -> ดึงหุ้นที่ซื้อขายมากที่สุดของวันจาก Alpaca แล้วคัดตัวไม่เข้าเกณฑ์ออก
+  SCAN    -> คัดจากรายชื่อหุ้นชุดเดียวกับที่ Backtest (หรือ Most Actives ถ้าเปิด USE_MOST_ACTIVES)
   FUND    -> ให้คะแนนแนวโน้มจากกราฟรายวัน (ต้องอยู่เหนือเส้น 200 วัน)
   BOOK    -> เช็กสภาพคล่อง (spread)
   SKEPTIC -> ด่านความเสี่ยง: กฎในโค้ด + (ถ้ามี ANTHROPIC_API_KEY) ถาม Claude
-  SIZER   -> คำนวณขนาดไม้ให้เสี่ยง 1% ของพอร์ต แล้วส่งคำสั่งแบบ bracket
-             (ตั้ง stop-loss และ take-profit ไว้ที่ Alpaca เลย ทำงานแม้บอทหลับ)
-  UNLOAD  -> ติดตามสถานะ เลื่อน stop มาที่ทุนเมื่อกำไรถึง 2R บันทึกไม้ที่ปิดแล้ว
+  SIZER   -> คำนวณขนาดไม้ให้เสี่ยง 1% ของพอร์ต แล้วส่งคำสั่งซื้อพร้อม stop-loss ที่ Alpaca
+  UNLOAD  -> ขยับ trailing stop ขึ้นตามราคา (สูงสุดตั้งแต่ซื้อ - 3×ATR) บันทึกไม้ที่ปิดแล้ว
 
 ทุกรอบจะเขียน state.json ให้หน้า Dashboard (index.html) อ่าน
 
@@ -20,7 +20,8 @@ import os, sys, json, math, time, datetime as dt
 
 from alpaca.trading.client import TradingClient
 from alpaca.trading.requests import (MarketOrderRequest, TakeProfitRequest, StopLossRequest,
-                                     GetOrdersRequest, ReplaceOrderRequest)
+                                     GetOrdersRequest, ReplaceOrderRequest, StopOrderRequest)
+import pandas as pd
 from alpaca.trading.enums import OrderSide, TimeInForce, OrderClass, QueryOrderStatus, OrderType
 from alpaca.data.historical import StockHistoricalDataClient
 from alpaca.data.historical.screener import ScreenerClient
@@ -31,11 +32,23 @@ from alpaca.data.enums import DataFeed
 # ---------------- ตั้งค่า ----------------
 RISK_PCT       = 0.01   # เสี่ยงไม่เกิน 1% ของพอร์ตต่อไม้ (Van Tharp)
 MAX_POS_PCT    = 0.20   # ถือตัวเดียวไม่เกิน 20% ของพอร์ต
-MAX_POSITIONS  = 3
+MAX_POSITIONS  = 8      # แบบ D
 ATR_MULT       = 2.0    # stop = ราคาเข้า - 2 x ATR
 MAX_STOP_PCT   = 0.08   # stop ห่างไม่เกิน 8% (Minervini / O'Neil)
 REWARD_RISK    = 3.0    # เป้ากำไร = 3 เท่าของความเสี่ยง
-BREAKEVEN_R    = 2.0    # กำไรถึง 2R เลื่อน stop มาที่ทุน
+BREAKEVEN_R    = 2.0    # ใช้เฉพาะ EXIT_MODE = "target"
+EXIT_MODE      = "trail" # "trail" = trailing stop (แบบ D), "target" = เป้า 3R แบบเดิม
+TRAIL_ATR      = 3.0
+USE_REGIME     = True   # ซื้อเฉพาะตอน SPY อยู่เหนือเส้น 200 วัน
+DD_LIMIT       = 10.0   # พอร์ตลงเกินนี้ พักซื้อ
+DD_PAUSE_DAYS  = 14     # พักกี่วัน (ปฏิทิน ≈ 10 วันทำการ) แล้วเริ่มนับจุดสูงสุดใหม่
+USE_MOST_ACTIVES = False
+UNIVERSE = ["AAPL", "MSFT", "NVDA", "AMZN", "META", "GOOGL", "TSLA", "AVGO", "AMD", "NFLX",
+            "JPM", "V", "MA", "BAC", "WMT", "COST", "HD", "UNH", "LLY", "JNJ",
+            "XOM", "CVX", "PG", "KO", "PEP", "DIS", "INTC", "CSCO", "ORCL", "CRM",
+            "ADBE", "QCOM", "TXN", "MU", "PLTR", "UBER", "SHOP", "COIN", "SMCI", "BA",
+            "CAT", "GE", "F", "GM", "T", "VZ", "PFE", "MRK", "NKE", "SBUX",
+            "SPY", "QQQ", "IWM", "DIA", "XLK", "XLF", "XLE", "XLV", "GLD", "TLT"]
 MIN_PRICE      = 10.0
 MAX_SPREAD     = 0.002
 MIN_SCORE      = 55
@@ -43,7 +56,10 @@ SCAN_TOP       = 40
 TRY_PER_RUN    = 3      # ลองเข้าได้สูงสุดกี่ตัวต่อรอบ
 FALLBACK       = ["SPY", "QQQ", "IWM", "DIA", "XLK", "XLF", "XLE", "XLV"]  # ใช้เมื่อดึง Most Actives ไม่ได้
 LEVERAGED      = ["2X", "3X", "ULTRA", "BULL", "BEAR", "LEVERAGED", "INVERSE", "-1X", "DAILY TARGET", "VOLATILITY"]
-STATE_FILE     = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state.json")
+STATE_FILE     = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.environ.get("BOT_STATE", "state.json"))
+# บัญชี A = กฎล้วน (BOT_USE_CLAUDE=0), บัญชี B = กฎ + Claude เป็นด่าน SKEPTIC (BOT_USE_CLAUDE=1)
+USE_CLAUDE     = os.environ.get("BOT_USE_CLAUDE", "1") == "1" and bool(os.environ.get("ANTHROPIC_API_KEY"))
+BOT_LABEL      = os.environ.get("BOT_LABEL", "")
 CLAUDE_MODEL   = "claude-haiku-5-5"
 
 SKEPTIC_PROMPT = """You are SKEPTIC, the risk gatekeeper of a trading bot.
@@ -54,13 +70,13 @@ Reject if ANY rule is broken:
 2. Never add to a losing position. No re-entry in a symbol that hit its stop today.
 3. Risk per trade <= 1% of equity (shares x distance to stop).
 4. Stop is set before entry, <= 8% below entry, and never moved further away.
-5. Reward-to-risk to target >= 3:1.
+5. Exit is a trailing stop (3x ATR below the highest close); no fixed target. Reward-to-risk check does not apply.
 6. No entry if earnings are within 2 trading days, or within 30 min of CPI / FOMC / jobs reports.
    If earnings date is "unknown", allow HALF size only.
 7. Last 3 closed trades all losses, or drawdown from peak > 5% -> HALF size at most.
-   Drawdown > 10% -> reject everything.
-8. Spread <= 0.2%. Max 3 open positions.
-If data for rules 1, 3, 4 or 5 is missing, REJECT. Never invent data you were not given.
+   (Drawdown > 10% is handled by the bot with a 10-day pause.)
+8. Spread <= 0.2%. Max 8 open positions.
+If data for rules 1, 3 or 4 is missing, REJECT. Never invent data you were not given.
 
 Input: {data}
 
@@ -94,6 +110,10 @@ def save_state(s):
 
 # ---------------- AGENTS ----------------
 def scan(held):
+    if not USE_MOST_ACTIVES:
+        ok = [s for s in UNIVERSE if s not in held]
+        say("SCAN", f"รายชื่อชุด Backtest {len(UNIVERSE)} ตัว ว่างให้พิจารณา {len(ok)} ตัว")
+        return ok
     try:
         ma = screener.get_most_actives(MostActivesRequest(top=SCAN_TOP))
         syms = [a.symbol for a in ma.most_actives]
@@ -113,6 +133,18 @@ def scan(held):
             continue
         ok.append(s)
     say("SCAN", f"ดึงจาก {src} {len(syms)} ตัว ผ่านเกณฑ์เบื้องต้น {len(ok)} ตัว")
+    return ok
+
+def daily_bars(symbols, days=330):
+    req = StockBarsRequest(symbol_or_symbols=list(symbols), timeframe=TimeFrame.Day,
+                           start=dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days), feed=DataFeed.IEX)
+    return data.get_stock_bars(req).df
+
+def regime_ok():
+    d = daily_bars(["SPY"]).loc["SPY"]["close"]
+    ok = len(d) >= 200 and float(d.iloc[-1]) > float(d.tail(200).mean())
+    say("FUND", f"สภาพตลาด: SPY {float(d.iloc[-1]):.2f} {'เหนือ' if ok else 'ต่ำกว่า'}เส้น 200 วัน {float(d.tail(200).mean()):.2f}",
+        "up" if ok else "dn")
     return ok
 
 def fund(symbols):
@@ -169,7 +201,6 @@ def plan(c, ask, equity):
 def skeptic(c, spread, p, ctx):
     """คืนค่า 1 = เข้าเต็ม, 0.5 = ครึ่งไม้, 0 = ไม่เข้า"""
     rej = []
-    if ctx["drawdown_pct"] > 10:       rej.append("8: drawdown เกิน 10%")
     if ctx["open_positions"] >= MAX_POSITIONS: rej.append("8: ถือครบแล้ว")
     if spread > MAX_SPREAD:            rej.append("8: spread กว้างเกิน")
     if c["price"] <= c["sma200"]:      rej.append("1: ต่ำกว่าเส้น 200 วัน")
@@ -179,7 +210,7 @@ def skeptic(c, spread, p, ctx):
         say("SKEPTIC", f"{c['symbol']} ไม่ผ่าน: " + ", ".join(rej), "dn")
         return 0
     factor = 0.5 if (ctx["drawdown_pct"] > 5 or ctx["losing_streak"] >= 3) else 1
-    if os.environ.get("ANTHROPIC_API_KEY"):
+    if USE_CLAUDE:
         try:
             import anthropic
             payload = {"symbol": c["symbol"], "side": "long", "price": c["price"], "sma200": c["sma200"],
@@ -210,15 +241,22 @@ def sizer(c, p, factor, acct, meta):
     if qty < 1:
         say("SIZER", f"{c['symbol']} ขนาดไม้ไม่ถึง 1 หุ้น ข้าม")
         return False
-    trade.submit_order(MarketOrderRequest(
-        symbol=c["symbol"], qty=qty, side=OrderSide.BUY, time_in_force=TimeInForce.GTC,
-        order_class=OrderClass.BRACKET,
-        take_profit=TakeProfitRequest(limit_price=p["target"]),
-        stop_loss=StopLossRequest(stop_price=p["stop"])))
-    meta[c["symbol"]] = {"entry": p["entry"], "stop": p["stop"], "target": p["target"], "qty": qty,
-                         "opened": now(), "last": p["entry"], "be": False}
-    say("SIZER", f"ซื้อ {c['symbol']} {qty} หุ้น ~${qty * p['entry']:,.0f} stop {p['stop']} เป้า {p['target']} "
-                 f"(เสี่ยง ${qty * p['risk_per_share']:,.0f})", "up")
+    if EXIT_MODE == "trail":
+        trade.submit_order(MarketOrderRequest(
+            symbol=c["symbol"], qty=qty, side=OrderSide.BUY, time_in_force=TimeInForce.GTC,
+            order_class=OrderClass.OTO, stop_loss=StopLossRequest(stop_price=p["stop"])))
+        target = None
+    else:
+        trade.submit_order(MarketOrderRequest(
+            symbol=c["symbol"], qty=qty, side=OrderSide.BUY, time_in_force=TimeInForce.GTC,
+            order_class=OrderClass.BRACKET,
+            take_profit=TakeProfitRequest(limit_price=p["target"]),
+            stop_loss=StopLossRequest(stop_price=p["stop"])))
+        target = p["target"]
+    meta[c["symbol"]] = {"entry": p["entry"], "stop": p["stop"], "target": target, "qty": qty,
+                         "opened": now(), "last": p["entry"], "be": False, "hi": p["entry"]}
+    say("SIZER", f"ซื้อ {c['symbol']} {qty} หุ้น ~${qty * p['entry']:,.0f} stop {p['stop']}"
+                 + (f" เป้า {target}" if target else " (trailing)") + f" (เสี่ยง ${qty * p['risk_per_share']:,.0f})", "up")
     return True
 
 def exit_price(sym, fallback):
@@ -231,6 +269,43 @@ def exit_price(sym, fallback):
     except Exception:
         pass
     return fallback
+
+def set_stop(sym, qty, new_stop):
+    legs = trade.get_orders(GetOrdersRequest(status=QueryOrderStatus.OPEN, symbols=[sym], nested=False))
+    stops = [o for o in legs if o.side == OrderSide.SELL and o.type == OrderType.STOP]
+    if stops:
+        trade.replace_order_by_id(stops[0].id, ReplaceOrderRequest(stop_price=round(new_stop, 2)))
+    else:
+        trade.submit_order(StopOrderRequest(symbol=sym, qty=qty, side=OrderSide.SELL,
+                                            time_in_force=TimeInForce.GTC, stop_price=round(new_stop, 2)))
+
+def trail(sym, p, m, bars, r):
+    try:
+        if bars is None or sym not in bars.index.get_level_values(0):
+            say("UNLOAD", f"ถือ {sym} ต่อ {float(p.unrealized_plpc):+.2%} stop {m['stop']}")
+            return
+        d = bars.loc[sym]
+        idx = pd.to_datetime(d.index).tz_convert("America/New_York")
+        today = dt.datetime.now(dt.timezone.utc).astimezone(idx.tz).date()
+        done = d[[x.date() < today for x in idx]]          # ใช้เฉพาะวันที่ปิดตลาดแล้ว เหมือน Backtest
+        opened = pd.Timestamp(m["opened"]).tz_convert("America/New_York").date()
+        since = done[[x.date() >= opened for x in pd.to_datetime(done.index).tz_convert("America/New_York")]]
+        if len(done) < 15:
+            return
+        c, h, l = done["close"], done["high"], done["low"]
+        prev = c.shift(1)
+        atr = float(pd.concat([h - l, (h - prev).abs(), (l - prev).abs()], axis=1).max(axis=1).tail(14).mean())
+        hi = max(m.get("hi", m["entry"]), float(since["close"].max()) if len(since) else m["entry"])
+        m["hi"] = round(hi, 2)
+        new_stop = round(hi - TRAIL_ATR * atr, 2)
+        if new_stop > m["stop"] + 0.01:
+            set_stop(sym, int(float(p.qty)), new_stop)
+            say("UNLOAD", f"{sym} ขยับ trailing stop {m['stop']} → {new_stop} (สูงสุด {hi:.2f}, {r:+.1f}R)", "up")
+            m["stop"] = new_stop
+        else:
+            say("UNLOAD", f"ถือ {sym} ต่อ {float(p.unrealized_plpc):+.2%} ({r:+.1f}R) stop {m['stop']}")
+    except Exception as e:
+        say("UNLOAD", f"{sym} ขยับ stop ไม่สำเร็จ ({e.__class__.__name__}: {str(e)[:80]})", "dn")
 
 def unload(state, positions):
     meta = state.setdefault("meta", {})
@@ -247,6 +322,12 @@ def unload(state, positions):
             if pnl < 0:
                 state.setdefault("stopped", {})[sym] = today
             say("UNLOAD", f"{sym} ปิดแล้วที่ {px:.2f} ({'+' if pnl >= 0 else ''}${pnl:,.2f})", "up" if pnl >= 0 else "dn")
+    bars = None
+    if EXIT_MODE == "trail" and cur:
+        try:
+            bars = daily_bars(cur.keys(), days=60)
+        except Exception as e:
+            say("UNLOAD", f"ดึงกราฟรายวันไม่ได้ ({e.__class__.__name__}) ไม่ขยับ stop รอบนี้", "dn")
     for sym, p in cur.items():
         price, entry = float(p.current_price), float(p.avg_entry_price)
         m = meta.setdefault(sym, {"entry": entry, "stop": round(entry * (1 - MAX_STOP_PCT), 2),
@@ -255,6 +336,9 @@ def unload(state, positions):
         m["last"] = price
         risk = max(m["entry"] - m["stop"], 0.01)
         r = (price - m["entry"]) / risk
+        if EXIT_MODE == "trail":
+            trail(sym, p, m, bars, r)
+            continue
         if r >= BREAKEVEN_R and not m.get("be"):
             try:
                 legs = trade.get_orders(GetOrdersRequest(status=QueryOrderStatus.OPEN, symbols=[sym], nested=False))
@@ -284,7 +368,23 @@ def run_once():
         unload(state, positions)
         positions = trade.get_all_positions()
         held = {p.symbol for p in positions} | set(state.get("meta", {}))
-        if len(held) < MAX_POSITIONS:
+        today_s = dt.date.today().isoformat()
+        dd_now = (1 - equity / state["peak"]) * 100
+        pause = state.get("pause_until")
+        if pause and today_s >= pause:
+            state["peak"] = equity
+            state.pop("pause_until", None)
+            pause = None
+            say("SKEPTIC", "ครบช่วงพักแล้ว เริ่มนับจุดสูงสุดใหม่ กลับมาเทรด", "up")
+        elif not pause and dd_now > DD_LIMIT:
+            pause = (dt.date.today() + dt.timedelta(days=DD_PAUSE_DAYS)).isoformat()
+            state["pause_until"] = pause
+            say("SKEPTIC", f"พอร์ตลง {dd_now:.1f}% จากจุดสูงสุด พักซื้อถึง {pause}", "dn")
+        if pause:
+            say("SKEPTIC", f"อยู่ในช่วงพักถึง {pause} ไม่ซื้อเพิ่ม (stop ยังทำงาน)")
+        elif USE_REGIME and not regime_ok():
+            say("SKEPTIC", "ตลาดรวมเป็นขาลง ไม่ซื้อเพิ่มรอบนี้")
+        elif len(held) < MAX_POSITIONS:
             cands = fund(scan(held))
             trades = state.get("trades", [])
             today = dt.date.today().isoformat()
@@ -329,7 +429,7 @@ def run_once():
                            "pnl_pct": round(float(p.unrealized_plpc) * 100, 2),
                            "stop": meta.get(p.symbol, {}).get("stop"), "target": meta.get(p.symbol, {}).get("target")}
                           for p in positions]
-    state.update({"updated": now(), "equity": round(equity, 2), "cash": round(float(acct.cash), 2),
+    state.update({"label": BOT_LABEL, "use_claude": USE_CLAUDE, "updated": now(), "equity": round(equity, 2), "cash": round(float(acct.cash), 2),
                   "next_open": clock.next_open.isoformat() if clock.next_open else None})
     state["run"] = RUN
     state["log"] = (list(reversed(RUN)) + state.get("log", []))[:200]
