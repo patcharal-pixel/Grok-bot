@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grok Bot · Backtest</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef2ef,#0b100e);--card:light-dark(#fff,#141b18);--ink:light-dark(#0f1512,#e4eee8);--mute:light-dark(#5f6e66,#8d9c94);--line:light-dark(#dfe6e1,#243029);--g:light-dark(#0f8a4b,#3ddc84);--gs:light-dark(#e1f4e8,#10301f);--r:light-dark(#cf3426,#ff6b5e);--b:light-dark(#7a8a82,#7f9088)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+main{max-width:1000px;margin:auto;padding:16px 16px 48px;display:grid;gap:12px}
+h1{font-size:30px;line-height:1.15;margin:4px 0 4px}h2{font-size:13px;font-weight:600;color:var(--mute);margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.up{color:var(--g)}.dn{color:var(--r)}.mute{color:var(--mute)}
+.kpi{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(min-width:700px){.kpi{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.kpi div{background:var(--bg);border-radius:10px;padding:10px}
+.kpi span{display:block;font-size:12px;color:var(--mute)}.kpi b{font-size:20px}.kpi small{display:block;font-size:12px;color:var(--mute)}
+svg{width:100%;display:block}
+.leg{display:flex;gap:14px;font-size:13px;color:var(--mute);margin-top:6px}.leg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.mo{display:flex;align-items:flex-end;gap:3px;height:120px;border-bottom:1px solid var(--line);position:relative}
+.mo div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+.mo i{display:block;border-radius:3px 3px 0 0;min-height:2px}
+.mx{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:4px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--mute);font-weight:600}td:last-child,th:last-child{text-align:right}
+ul{margin:0;padding-left:20px}li{margin:4px 0}
+a{color:var(--g)}
+</style></head><body>
+<main>
+ <div><a href="./">← กลับหน้า Dashboard</a><h1 id="h">กำลังโหลดผล Backtest…</h1><div class="mute" id="sub"></div></div>
+ <section class="card"><div class="kpi" id="kpi"></div></section>
+ <section class="card"><h2>มูลค่าพอร์ต: บอท เทียบกับถือ SPY เฉยๆ</h2><svg id="ch" height="200"></svg>
+  <div class="leg"><span><i style="background:var(--g)"></i>Grok Bot</span><span><i style="background:var(--b)"></i>ถือ SPY</span></div></section>
+ <section class="card"><h2>กำไร/ขาดทุนรายเดือนของบอท</h2><div class="mo" id="mo"></div><div class="mx" id="mx"></div></section>
+ <section class="card"><h2>สถิติการเทรด</h2><div class="kpi" id="st"></div></section>
+ <section class="card"><h2>ไม้ล่าสุด 30 ไม้</h2><div style="overflow-x:auto"><table><thead><tr><th>หุ้น</th><th>เข้า → ออก</th><th>เหตุผล</th><th>ผล</th></tr></thead><tbody id="tr"></tbody></table></div></section>
+ <section class="card"><h2>อ่านผลนี้อย่างไร</h2><ul>
+  <li>ใช้กฎเดียวกับบอทจริง: เสี่ยง 1% ต่อไม้ stop 2×ATR (ไม่เกิน 8%) เป้า 3 เท่าของความเสี่ยง ถือไม่เกิน 3 ตัว ต้องอยู่เหนือเส้น 200 วัน</li>
+  <li>ใช้หุ้นใหญ่ 60 ตัวที่กำหนดไว้แทน Most Actives รายวัน จึงมีอคติเลือกเฉพาะบริษัทที่ยังรอดและยังใหญ่ในวันนี้ ผลจริงมักแย่กว่านี้</li>
+  <li>จำลองบนกราฟรายวัน ซื้อที่ราคาเปิดวันถัดไป หักค่าเลื่อนราคา 0.05% ต่อขา ถ้าวันเดียวโดนทั้ง stop และเป้า ถือว่าโดน stop</li>
+  <li>ผลย้อนหลังไม่ได้บอกผลในอนาคต ใช้ดูว่ากฎ "พอไปได้" หรือ "แย่ชัดเจน" เท่านั้น</li>
+ </ul></section>
+</main>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const usd=v=>(v<0?'-$':'$')+Math.abs(v).toLocaleString('en-US',{maximumFractionDigits:0});
+const fp=v=>(v>=0?'+':'')+Number(v).toFixed(2)+'%';
+let B=null;
+function chart(){
+ if(!B)return;const svg=$('#ch'),W=svg.clientWidth||600,H=200,P=6;
+ const a=B.curve.map(c=>c[1]),b=B.curve.map(c=>c[2]),all=a.concat(b),lo=Math.min(...all),hi=Math.max(...all),k=hi-lo||1,n=a.length-1||1;
+ const pts=arr=>arr.map((v,i)=>`${(P+i/n*(W-2*P)).toFixed(1)},${(H-P-(v-lo)/k*(H-2*P)).toFixed(1)}`).join(' ');
+ const y0=(H-P-(B.start_equity-lo)/k*(H-2*P)).toFixed(1);
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ svg.innerHTML=`<line x1="0" x2="${W}" y1="${y0}" y2="${y0}" stroke="var(--line)" stroke-dasharray="4 4"/><polyline points="${pts(b)}" fill="none" stroke="var(--b)" stroke-width="2"/><polyline points="${pts(a)}" fill="none" stroke="var(--g)" stroke-width="2.5"/>`;
+}
+function render(){
+ const win=B.return_pct>=B.bench_return_pct;
+ $('#h').textContent=`ย้อนหลัง ${B.years} ปี บอท ${fp(B.return_pct)} ${win?'ชนะ':'แพ้'}การถือ SPY เฉยๆ (${fp(B.bench_return_pct)})`;
+ $('#sub').textContent=`ช่วง ${B.period[0]} ถึง ${B.period[1]} · เริ่มที่ ${usd(B.start_equity)} · ข้อมูลราคา ${B.feed.toUpperCase()}`;
+ $('#kpi').innerHTML=[
+  ['มูลค่าสุดท้าย',usd(B.final_equity),fp(B.return_pct),B.return_pct>=0],
+  ['ถือ SPY',fp(B.bench_return_pct),'เทียบในช่วงเดียวกัน',B.bench_return_pct>=0],
+  ['ลงหนักสุด (บอท)',B.max_dd_pct.toFixed(2)+'%','SPY '+B.bench_max_dd_pct.toFixed(2)+'%',false],
+  ['Sharpe',B.sharpe,'SPY '+B.bench_sharpe,B.sharpe>=B.bench_sharpe]
+ ].map(([l,v,s,g])=>`<div><span>${l}</span><b class="${g?'up':''}">${esc(v)}</b><small>${esc(s)}</small></div>`).join('');
+ $('#st').innerHTML=[
+  ['จำนวนไม้',B.trades_n,`ถือหุ้นอยู่ ${B.exposure_pct}% ของวัน`],
+  ['อัตราชนะ',B.win_rate+'%','ระบบนี้ชนะไม่ถึงครึ่งก็กำไรได้'],
+  ['ชนะเฉลี่ย / แพ้เฉลี่ย',usd(B.avg_win)+' / '+usd(B.avg_loss),''],
+  ['Profit factor',B.profit_factor??'–',`เฉลี่ย ${B.avg_r}R ต่อไม้`]
+ ].map(([l,v,s])=>`<div><span>${l}</span><b>${esc(v)}</b><small>${esc(s)}</small></div>`).join('');
+ const M=B.months,mx=Math.max(...M.map(m=>Math.abs(m[1])),1);
+ $('#mo').innerHTML=M.map(([m,v])=>`<div title="${esc(m)} ${fp(v)}"><i style="height:${Math.abs(v)/mx*100}%;background:${v>=0?'var(--g)':'var(--r)'}"></i></div>`).join('');
+ $('#mx').innerHTML=`<span>${esc(M[0]?.[0])}</span><span>สูงสุด ±${mx.toFixed(1)}%</span><span>${esc(M.at(-1)?.[0])}</span>`;
+ $('#tr').innerHTML=B.trades.slice(-30).reverse().map(t=>`<tr><td><b>${esc(t.symbol)}</b><br><span class="mute">${esc(t.qty)} หุ้น</span></td><td>${esc(t.in)} → ${esc(t.out)}<br><span class="mute">${esc(t.entry)} → ${esc(t.exit)}</span></td><td>${esc(t.why)}</td><td class="${t.pnl>=0?'up':'dn'}">${usd(t.pnl)}<br>${esc(t.r)}R</td></tr>`).join('')||'<tr><td colspan="4" class="mute">ไม่มีไม้</td></tr>';
+ chart();
+}
+fetch('backtest.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{B=j;render()})
+ .catch(()=>{$('#h').textContent='ยังไม่มีผล Backtest';$('#sub').textContent='ไปที่ GitHub → Actions → backtest → Run workflow แล้วรอประมาณ 2 นาที'});
+const ro=new ResizeObserver(chart);ro.observe($('#ch'));
+}
+</script>
+</body></html>
