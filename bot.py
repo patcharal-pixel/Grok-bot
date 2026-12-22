@@ -14,7 +14,8 @@ Grok-style multi-agent trading bot — PAPER TRADING ONLY (Alpaca)
   export APCA_API_KEY_ID=...        # คีย์ของบัญชี Paper
   export APCA_API_SECRET_KEY=...
   export ANTHROPIC_API_KEY=...      # ไม่ใส่ก็ได้ SKEPTIC จะใช้กฎอย่างเดียว
-  python bot.py
+  python bot.py           # รันวนตลอด (เซิร์ฟเวอร์)
+  python bot.py --once    # รัน 1 รอบ (GitHub Actions)
 """
 import os, time, json, datetime as dt
 
@@ -148,6 +149,15 @@ def cycle():
         sizer(cand["symbol"])
 
 if __name__ == "__main__":
+    import sys
+    if "--once" in sys.argv:          # โหมดสำหรับ GitHub Actions: ทำ 1 รอบแล้วจบ
+        if trade.get_clock().is_open:
+            cycle()
+            a = trade.get_account()
+            say("SYSTEM", f"จบรอบ equity ${float(a.equity):,.2f}")
+        else:
+            say("SYSTEM", "ตลาดปิด ข้ามรอบนี้")
+        sys.exit(0)
     say("SYSTEM", f"เริ่มบอท (paper) equity ${float(trade.get_account().equity):,.2f}")
     while True:
         try:
