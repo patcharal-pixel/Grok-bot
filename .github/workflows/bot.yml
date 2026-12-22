@@ -44,6 +44,7 @@ jobs:
           APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID_B }}
           APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY_B }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           BOT_STATE: state_b.json
           BOT_USE_CLAUDE: "1"
           BOT_LABEL: "B · กฎ + Claude"
