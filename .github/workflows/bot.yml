@@ -15,7 +15,9 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
+    env:
+      HAS_B: ${{ secrets.APCA_API_KEY_ID_B != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,17 +25,35 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - run: python -u bot.py --once
+
+      - name: account A (rules only)
+        continue-on-error: true
+        run: python -u bot.py --once
         env:
           APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
           APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
+          BOT_STATE: state.json
+          BOT_USE_CLAUDE: "0"
+          BOT_LABEL: "A · กฎล้วน"
+
+      - name: account B (rules + Claude)
+        continue-on-error: true
+        if: ${{ env.HAS_B == 'true' }}
+        run: python -u bot.py --once
+        env:
+          APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID_B }}
+          APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY_B }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          BOT_STATE: state_b.json
+          BOT_USE_CLAUDE: "1"
+          BOT_LABEL: "B · กฎ + Claude"
+
       - name: save state for dashboard
         if: always()
         run: |
           git config user.name "grok-bot"
           git config user.email "grok-bot@users.noreply.github.com"
-          git add state.json || exit 0
+          git add state.json state_b.json 2>/dev/null || git add state.json || exit 0
           git diff --cached --quiet && exit 0
           git commit -m "update state"
           git pull --rebase
