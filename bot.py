@@ -408,6 +408,14 @@ def run_once():
             say("SKEPTIC", f"อยู่ในช่วงพักถึง {pause} ไม่ซื้อเพิ่ม (stop ยังทำงาน)")
         elif USE_REGIME and not regime_ok():
             say("SKEPTIC", "ตลาดรวมเป็นขาลง ไม่ซื้อเพิ่มรอบนี้")
+            # สแกนและให้คะแนนไว้ดูใน Dashboard เท่านั้น ไม่ส่งต่อให้ BOOK / SKEPTIC / SIZER
+            try:
+                watch = fund(scan(held))
+                for c in watch:
+                    c["status"] = "รอตลาดขาขึ้น" if c["score"] >= MIN_SCORE else "คะแนนต่ำ"
+                state["universe"] = watch[:15]
+            except Exception as e:
+                say("SCAN", f"สแกนเพื่อแสดงผลไม่สำเร็จ ({e.__class__.__name__})", "dn")
         elif len(held) < MAX_POSITIONS:
             cands = fund(scan(held))
             trades = state.get("trades", [])
