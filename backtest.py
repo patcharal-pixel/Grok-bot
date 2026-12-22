@@ -1,17 +1,20 @@
 """
-Backtest ย้อนหลังของ Grok Bot v2 (ใช้กฎเดียวกับ bot.py บนกราฟรายวัน)
+Backtest v2 ของ Grok Bot: เทียบกฎหลายแบบในรอบเดียว พร้อมแบ่งช่วงทดลอง / ช่วงทดสอบ
 
-รัน:  python backtest.py            # ย้อนหลัง 1 ปี
-      python backtest.py --years 2  # ย้อนหลัง 2 ปี
+รัน:  python backtest.py --years 5
 ผลลัพธ์: backtest.json (หน้า backtest.html อ่านไฟล์นี้)
 
-สมมติฐาน (ต่างจากของจริงตรงไหนบ้าง):
-- ใช้รายชื่อหุ้นใหญ่สภาพคล่องสูงชุดคงที่ แทน Most Actives รายวัน (ซึ่งดึงย้อนหลังไม่ได้)
-  ทำให้มี survivorship bias คือเลือกจากบริษัทที่ยังอยู่และยังใหญ่ในวันนี้
-- ตัดสินใจตอนปิดตลาด เข้าซื้อที่ราคาเปิดวันถัดไป + slippage 0.05%
-- stop / เป้า เช็กจาก high-low รายวัน ถ้าโดนทั้งคู่ในวันเดียว ถือว่าโดน stop ก่อน (มองแง่ร้าย)
+วิธีกันการ "ปรับให้เข้ากับอดีต":
+- 60% แรกของช่วงเวลา = ช่วงทดลอง (ใช้เลือกกฎ)
+- 40% หลัง = ช่วงทดสอบ (ไม่ได้ใช้เลือก ดูว่ากฎที่เลือกยังใช้ได้กับข้อมูลที่ไม่เคยเห็นไหม)
+- กฎที่ "ถูกเลือก" คือแบบที่ Sharpe ดีที่สุดในช่วงทดลองเท่านั้น
+
+สมมติฐาน:
+- ใช้หุ้นใหญ่ 60 ตัวชุดคงที่ (มี survivorship bias: เป็นบริษัทที่ยังรอดและยังใหญ่ในวันนี้)
+- ตัดสินใจตอนปิดตลาด เข้าที่ราคาเปิดวันถัดไป + slippage 0.05% ต่อขา
+- stop / เป้า เช็กจาก high-low รายวัน โดนทั้งคู่วันเดียวถือว่าโดน stop ก่อน
 - ราคาเปิดกระโดดข้าม stop จะขายที่ราคาเปิด
-- ไม่คิดค่าคอมมิชชัน (Alpaca ไม่เก็บ) และไม่ใช้ Claude ในด่าน SKEPTIC
+- ไม่คิดค่าคอมมิชชัน ไม่ใช้ Claude ในด่าน SKEPTIC
 """
 import os, sys, json, math, datetime as dt
 import pandas as pd
@@ -21,11 +24,6 @@ from alpaca.data.requests import StockBarsRequest
 from alpaca.data.timeframe import TimeFrame
 from alpaca.data.enums import DataFeed, Adjustment
 
-# ใช้ค่าเดียวกับ bot.py
-RISK_PCT, MAX_POS_PCT, MAX_POSITIONS = 0.01, 0.20, 3
-ATR_MULT, MAX_STOP_PCT, REWARD_RISK, BREAKEVEN_R = 2.0, 0.08, 3.0, 2.0
-MIN_PRICE, MIN_SCORE, SLIPPAGE, START_EQUITY = 10.0, 55, 0.0005, 100_000.0
-
 UNIVERSE = ["AAPL", "MSFT", "NVDA", "AMZN", "META", "GOOGL", "TSLA", "AVGO", "AMD", "NFLX",
             "JPM", "V", "MA", "BAC", "WMT", "COST", "HD", "UNH", "LLY", "JNJ",
             "XOM", "CVX", "PG", "KO", "PEP", "DIS", "INTC", "CSCO", "ORCL", "CRM",
@@ -33,7 +31,21 @@ UNIVERSE = ["AAPL", "MSFT", "NVDA", "AMZN", "META", "GOOGL", "TSLA", "AVGO", "AM
             "CAT", "GE", "F", "GM", "T", "VZ", "PFE", "MRK", "NKE", "SBUX",
             "SPY", "QQQ", "IWM", "DIA", "XLK", "XLF", "XLE", "XLV", "GLD", "TLT"]
 BENCH = "SPY"
+START_EQUITY, SLIPPAGE, SPLIT = 100_000.0, 0.0005, 0.6
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backtest.json")
+
+BASE = dict(risk_pct=0.01, max_pos_pct=0.20, max_positions=3, atr_mult=2.0, max_stop_pct=0.08,
+            exit="target", reward_risk=3.0, breakeven_r=2.0, trail_atr=3.0,
+            regime=False, min_score=55, min_price=10.0,
+            dd_limit=10.0, dd_pause_days=10, dd_half=5.0)
+
+VARIANTS = [
+    ("A", "กฎเดิม (แก้บั๊กหยุดถาวร)", "ถือ 3 ตัว เป้า 3R", {}),
+    ("B", "A + กรองตลาด", "ซื้อเฉพาะตอน SPY อยู่เหนือเส้น 200 วัน", {"regime": True}),
+    ("C", "B + trailing stop", "ไม่มีเป้าตายตัว ขยับ stop ตามราคา 3×ATR", {"regime": True, "exit": "trail"}),
+    ("D", "C + ถือ 8 ตัว", "เหมือน C แต่ถือได้สูงสุด 8 ตัว", {"regime": True, "exit": "trail", "max_positions": 8}),
+    ("E", "B + ถือ 8 ตัว", "กรองตลาด เป้า 3R ถือได้ 8 ตัว", {"regime": True, "max_positions": 8}),
+]
 
 def fetch(years):
     key, sec = os.environ["APCA_API_KEY_ID"], os.environ["APCA_API_SECRET_KEY"]
@@ -55,7 +67,10 @@ def indicators(df):
     out = {}
     for s in df.index.get_level_values(0).unique():
         d = df.loc[s][["open", "high", "low", "close"]].copy()
-        d.index = pd.to_datetime(d.index).tz_convert("America/New_York").normalize().tz_localize(None)
+        idx = pd.to_datetime(d.index)
+        if idx.tz is not None:
+            idx = idx.tz_convert("America/New_York").tz_localize(None)
+        d.index = idx.normalize()
         c = d["close"]; prev = c.shift(1)
         tr = pd.concat([d["high"] - d["low"], (d["high"] - prev).abs(), (d["low"] - prev).abs()], axis=1).max(axis=1)
         d["atr"] = tr.rolling(14).mean()
@@ -69,139 +84,165 @@ def indicators(df):
         out[s] = d
     return out
 
-def run(years):
-    raw, feed = fetch(years)
-    D = indicators(raw)
-    if BENCH not in D:
-        raise SystemExit("ไม่มีข้อมูล SPY")
-    days = D[BENCH].index
-    first = days[-1] - pd.Timedelta(days=int(years * 365))
-    days = [d for d in days if d >= first]
-
+def simulate(P, D, days):
     cash, pos, trades, curve = START_EQUITY, {}, [], []
-    peak, pending, stopped = START_EQUITY, [], {}
-    bench0 = None
+    peak, pending, stopped, pause = START_EQUITY, [], {}, 0
 
     def px(s, d, col):
         t = D.get(s)
-        return float(t.at[d, col]) if t is not None and d in t.index and not math.isnan(t.at[d, col]) else None
+        if t is None or d not in t.index:
+            return None
+        v = t.at[d, col]
+        return None if pd.isna(v) else float(v)
 
     for i, d in enumerate(days):
-        # 1) เข้าซื้อตามสัญญาณเมื่อวาน ที่ราคาเปิดวันนี้
+        # 1) เข้าซื้อตามสัญญาณเมื่อวาน
         for s, factor in pending:
-            o = px(s, d, "open")
-            if o is None or s in pos or len(pos) >= MAX_POSITIONS:
+            o = px(s, d, "open"); atr = px(s, days[i - 1], "atr")
+            if o is None or atr is None or s in pos or len(pos) >= P["max_positions"]:
                 continue
             entry = o * (1 + SLIPPAGE)
-            atr = px(s, days[i - 1], "atr")
-            stop = max(entry - ATR_MULT * atr, entry * (1 - MAX_STOP_PCT))
+            stop = max(entry - P["atr_mult"] * atr, entry * (1 - P["max_stop_pct"]))
             risk = entry - stop
             equity = cash + sum(p["qty"] * (px(k, days[i - 1], "close") or p["entry"]) for k, p in pos.items())
-            qty = math.floor(equity * RISK_PCT * factor / risk)
-            qty = min(qty, math.floor(equity * MAX_POS_PCT / entry), math.floor(cash / entry))
+            qty = math.floor(equity * P["risk_pct"] * factor / risk)
+            qty = min(qty, math.floor(equity * P["max_pos_pct"] / entry), math.floor(cash / entry))
             if qty < 1:
                 continue
             cash -= qty * entry
-            pos[s] = {"entry": entry, "stop": stop, "risk": risk, "target": entry + REWARD_RISK * risk,
-                      "qty": qty, "opened": d, "be": False}
+            pos[s] = {"entry": entry, "stop": stop, "risk": risk, "qty": qty, "opened": d, "be": False,
+                      "target": entry + P["reward_risk"] * risk if P["exit"] == "target" else None, "hi": entry}
         pending = []
 
-        # 2) เช็ก stop / เป้า ด้วย high-low ของวันนี้
+        # 2) เช็กการออก
         for s in list(pos):
             p = pos[s]
-            o, h, l, c = (px(s, d, k) for k in ("open", "high", "low", "close"))
+            o, h, l, c, atr = (px(s, d, k) for k in ("open", "high", "low", "close", "atr"))
             if o is None:
                 continue
             exit_px, why = None, ""
             if p["opened"] != d and o <= p["stop"]:
                 exit_px, why = o, "gap ผ่าน stop"
             elif l <= p["stop"]:
-                exit_px, why = p["stop"], "stop" if not p["be"] else "stop ที่ทุน"
-            elif h >= p["target"]:
-                exit_px, why = max(o, p["target"]) if p["opened"] != d else p["target"], "ถึงเป้า"
+                exit_px = p["stop"]
+                why = "trailing stop" if (P["exit"] == "trail" and p["stop"] > p["entry"]) else ("stop ที่ทุน" if p["be"] else "stop")
+            elif p["target"] and h >= p["target"]:
+                exit_px, why = (max(o, p["target"]) if p["opened"] != d else p["target"]), "ถึงเป้า"
             if exit_px is not None:
                 exit_px *= (1 - SLIPPAGE)
                 cash += p["qty"] * exit_px
                 pnl = (exit_px - p["entry"]) * p["qty"]
                 trades.append({"symbol": s, "in": str(p["opened"].date()), "out": str(d.date()),
                                "entry": round(p["entry"], 2), "exit": round(exit_px, 2), "qty": p["qty"],
-                               "pnl": round(pnl, 2), "r": round((exit_px - p["entry"]) / p["risk"], 2), "why": why,
-                               "days": (d - p["opened"]).days})
+                               "pnl": round(pnl, 2), "r": round((exit_px - p["entry"]) / p["risk"], 2), "why": why})
                 if pnl < 0:
                     stopped[s] = d
                 del pos[s]
-            elif not p["be"] and c >= p["entry"] + BREAKEVEN_R * p["risk"]:
+                continue
+            if P["exit"] == "trail":
+                p["hi"] = max(p["hi"], c)
+                if atr:
+                    p["stop"] = max(p["stop"], p["hi"] - P["trail_atr"] * atr)
+            elif not p["be"] and c >= p["entry"] + P["breakeven_r"] * p["risk"]:
                 p["stop"], p["be"] = p["entry"], True
 
-        # 3) มูลค่าพอร์ตตอนปิดตลาด
+        # 3) มูลค่าพอร์ต
         equity = cash + sum(p["qty"] * (px(s, d, "close") or p["entry"]) for s, p in pos.items())
         peak = max(peak, equity)
-        b = px(BENCH, d, "close")
-        bench0 = bench0 or b
-        curve.append([str(d.date()), round(equity, 2), round(START_EQUITY * b / bench0, 2), len(pos)])
+        curve.append([str(d.date()), round(equity, 2), len(pos)])
 
-        # 4) หาสัญญาณสำหรับพรุ่งนี้ (FUND + SKEPTIC แบบกฎในโค้ด)
+        # 4) ตัวตัดวงจรเมื่อพอร์ตลงหนัก: พักแล้วเริ่มนับใหม่ (แก้บั๊กหยุดถาวร)
         dd = (1 - equity / peak) * 100
-        if dd > 10 or len(pos) >= MAX_POSITIONS:
+        if pause > 0:
+            pause -= 1
+            if pause == 0:
+                peak = equity
             continue
+        if dd > P["dd_limit"]:
+            pause = P["dd_pause_days"]
+            continue
+        if len(pos) >= P["max_positions"]:
+            continue
+        if P["regime"]:
+            sc, s200 = px(BENCH, d, "close"), px(BENCH, d, "sma200")
+            if sc is None or s200 is None or sc <= s200:
+                continue
         last3 = [t["pnl"] for t in trades[-3:]]
-        factor = 0.5 if (dd > 5 or (len(last3) == 3 and all(x < 0 for x in last3))) else 1.0
+        factor = 0.5 if (dd > P["dd_half"] or (len(last3) == 3 and all(x < 0 for x in last3))) else 1.0
         cands = []
         for s, t in D.items():
             if s in pos or d not in t.index or stopped.get(s) == d:
                 continue
             r = t.loc[d]
-            if any(math.isnan(r[k]) for k in ("sma200", "atr", "ret20")) or r["close"] < MIN_PRICE:
+            if pd.isna(r["sma200"]) or pd.isna(r["atr"]) or pd.isna(r["ret20"]) or r["close"] < P["min_price"]:
                 continue
-            if r["score"] >= MIN_SCORE and r["close"] > r["sma200"]:
+            if r["score"] >= P["min_score"] and r["close"] > r["sma200"]:
                 cands.append((r["score"], s))
         cands.sort(reverse=True)
-        pending = [(s, factor) for _, s in cands[: MAX_POSITIONS - len(pos)]]
+        pending = [(s, factor) for _, s in cands[: P["max_positions"] - len(pos)]]
+    return curve, trades, pos
 
-    # ปิดสถานะที่เหลือเพื่อคำนวณผล (mark to market)
-    last = days[-1]
-    open_pos = [{"symbol": s, "entry": round(p["entry"], 2), "price": round(px(s, last, "close"), 2), "qty": p["qty"],
-                 "pnl": round((px(s, last, "close") - p["entry"]) * p["qty"], 2)} for s, p in pos.items()]
+def metrics(values, trades=None):
+    x = pd.Series(values, dtype=float)
+    if len(x) < 2:
+        return {}
+    r = x.pct_change().dropna()
+    yrs = len(x) / 252
+    m = {"return_pct": round((x.iloc[-1] / x.iloc[0] - 1) * 100, 2),
+         "cagr_pct": round(((x.iloc[-1] / x.iloc[0]) ** (1 / yrs) - 1) * 100, 2) if yrs > 0 else 0,
+         "max_dd_pct": round(float(((x / x.cummax()) - 1).min() * 100), 2),
+         "sharpe": round(float(r.mean() / r.std() * math.sqrt(252)), 2) if r.std() > 0 else 0.0}
+    if trades is not None:
+        w = [t for t in trades if t["pnl"] > 0]; lo = [t for t in trades if t["pnl"] <= 0]
+        gw, gl = sum(t["pnl"] for t in w), -sum(t["pnl"] for t in lo)
+        m.update({"trades_n": len(trades), "win_rate": round(len(w) / len(trades) * 100, 1) if trades else 0,
+                  "avg_r": round(sum(t["r"] for t in trades) / len(trades), 2) if trades else 0,
+                  "profit_factor": round(gw / gl, 2) if gl else None,
+                  "avg_win": round(gw / len(w), 2) if w else 0, "avg_loss": round(-gl / len(lo), 2) if lo else 0})
+    return m
 
-    eq = pd.Series([c[1] for c in curve]); bn = pd.Series([c[2] for c in curve])
-    def mdd(x): return float(((x / x.cummax()) - 1).min() * 100)
-    def sharpe(x):
-        r = x.pct_change().dropna()
-        return float(r.mean() / r.std() * math.sqrt(252)) if r.std() > 0 else 0.0
-    wins = [t for t in trades if t["pnl"] > 0]; losses = [t for t in trades if t["pnl"] <= 0]
-    gross_w, gross_l = sum(t["pnl"] for t in wins), -sum(t["pnl"] for t in losses)
-    monthly = {}
-    for date, e, _, _ in curve:
-        monthly.setdefault(date[:7], [e, e])[1] = e
-    months, prev = [], START_EQUITY
-    for m, (_, e_end) in monthly.items():
-        months.append([m, round((e_end / prev - 1) * 100, 2)]); prev = e_end
-    res = {
-        "generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        "period": [curve[0][0], curve[-1][0]], "years": years, "feed": feed,
-        "universe": UNIVERSE, "start_equity": START_EQUITY,
-        "final_equity": round(float(eq.iloc[-1]), 2),
-        "return_pct": round((eq.iloc[-1] / START_EQUITY - 1) * 100, 2),
-        "bench_return_pct": round((bn.iloc[-1] / START_EQUITY - 1) * 100, 2),
-        "max_dd_pct": round(mdd(eq), 2), "bench_max_dd_pct": round(mdd(bn), 2),
-        "sharpe": round(sharpe(eq), 2), "bench_sharpe": round(sharpe(bn), 2),
-        "trades_n": len(trades), "win_rate": round(len(wins) / len(trades) * 100, 1) if trades else 0,
-        "avg_win": round(gross_w / len(wins), 2) if wins else 0,
-        "avg_loss": round(-gross_l / len(losses), 2) if losses else 0,
-        "profit_factor": round(gross_w / gross_l, 2) if gross_l else None,
-        "avg_r": round(sum(t["r"] for t in trades) / len(trades), 2) if trades else 0,
-        "exposure_pct": round(sum(1 for c in curve if c[3] > 0) / len(curve) * 100, 1),
-        "curve": curve, "months": months, "trades": trades, "open": open_pos,
-        "settings": {"risk_pct": RISK_PCT, "max_positions": MAX_POSITIONS, "atr_mult": ATR_MULT,
-                     "max_stop_pct": MAX_STOP_PCT, "reward_risk": REWARD_RISK, "min_score": MIN_SCORE,
-                     "slippage": SLIPPAGE},
-    }
+def run(years):
+    raw, feed = fetch(years)
+    D = indicators(raw)
+    if BENCH not in D:
+        raise SystemExit("ไม่มีข้อมูล SPY")
+    all_days = D[BENCH].index
+    first = all_days[-1] - pd.Timedelta(days=int(years * 365))
+    days = [d for d in all_days if d >= first]
+    cut = int(len(days) * SPLIT)
+    split_date = str(days[cut].date())
+
+    b = [float(D[BENCH].at[d, "close"]) for d in days]
+    bench_curve = [round(START_EQUITY * v / b[0], 2) for v in b]
+    bench = {"full": metrics(bench_curve), "ins": metrics(bench_curve[:cut + 1]), "oos": metrics(bench_curve[cut:]),
+             "curve": bench_curve}
+
+    out = []
+    for key, name, desc, over in VARIANTS:
+        P = {**BASE, **over}
+        curve, trades, pos = simulate(P, D, days)
+        eq = [c[1] for c in curve]
+        t_in = [t for t in trades if t["out"] < split_date]; t_out = [t for t in trades if t["out"] >= split_date]
+        v = {"key": key, "name": name, "desc": desc, "params": P,
+             "full": metrics(eq, trades), "ins": metrics(eq[:cut + 1], t_in), "oos": metrics(eq[cut:], t_out),
+             "exposure_pct": round(sum(1 for c in curve if c[2] > 0) / len(curve) * 100, 1),
+             "curve": eq, "trades": trades[-40:]}
+        out.append(v)
+        f = v["full"]
+        print(f"{key} {name}: {f['return_pct']:+.2f}% DD {f['max_dd_pct']:.2f}% Sharpe {f['sharpe']} "
+              f"เทรด {f['trades_n']} ชนะ {f['win_rate']}% | ช่วงทดลอง {v['ins']['return_pct']:+.2f}% ช่วงทดสอบ {v['oos']['return_pct']:+.2f}%")
+    chosen = max(range(len(out)), key=lambda i: out[i]["ins"].get("sharpe", -99))
+    print(f"SPY: {bench['full']['return_pct']:+.2f}% DD {bench['full']['max_dd_pct']:.2f}% | "
+          f"ช่วงทดลอง {bench['ins']['return_pct']:+.2f}% ช่วงทดสอบ {bench['oos']['return_pct']:+.2f}%")
+    print(f"แบบที่เลือกจากช่วงทดลอง: {out[chosen]['key']} {out[chosen]['name']}")
+
+    res = {"version": 2, "generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+           "period": [str(days[0].date()), str(days[-1].date())], "split_date": split_date, "years": years,
+           "feed": feed, "start_equity": START_EQUITY, "dates": [str(d.date()) for d in days],
+           "bench": bench, "variants": out, "chosen": chosen, "universe": UNIVERSE}
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"ช่วง {res['period'][0]} ถึง {res['period'][1]}")
-    print(f"บอท: {res['return_pct']:+.2f}%  max DD {res['max_dd_pct']:.2f}%  เทรด {res['trades_n']} ไม้  ชนะ {res['win_rate']}%")
-    print(f"SPY: {res['bench_return_pct']:+.2f}%  max DD {res['bench_max_dd_pct']:.2f}%")
 
 if __name__ == "__main__":
-    yrs = float(sys.argv[sys.argv.index("--years") + 1]) if "--years" in sys.argv else 1.0
+    yrs = float(sys.argv[sys.argv.index("--years") + 1]) if "--years" in sys.argv else 5.0
     run(yrs)
