@@ -1,0 +1,14 @@
+services:
+  - type: worker
+    name: grok-bot
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -u bot.py
+    envVars:
+      - key: APCA_API_KEY_ID
+        sync: false
+      - key: APCA_API_SECRET_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
