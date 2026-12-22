@@ -58,8 +58,16 @@ FALLBACK       = ["SPY", "QQQ", "IWM", "DIA", "XLK", "XLF", "XLE", "XLV"]  # ใ
 LEVERAGED      = ["2X", "3X", "ULTRA", "BULL", "BEAR", "LEVERAGED", "INVERSE", "-1X", "DAILY TARGET", "VOLATILITY"]
 STATE_FILE     = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.environ.get("BOT_STATE", "state.json"))
 # บัญชี A = กฎล้วน (BOT_USE_CLAUDE=0), บัญชี B = กฎ + Claude เป็นด่าน SKEPTIC (BOT_USE_CLAUDE=1)
-USE_CLAUDE     = os.environ.get("BOT_USE_CLAUDE", "1") == "1" and bool(os.environ.get("ANTHROPIC_API_KEY"))
+# ด่าน SKEPTIC ใช้ AI ตัวไหน: ถ้ามี ANTHROPIC_API_KEY ใช้ Claude, ถ้าไม่มีแต่มี GEMINI_API_KEY ใช้ Gemini
+LLM_ON         = os.environ.get("BOT_USE_CLAUDE", "1") == "1"
+LLM            = ("claude" if os.environ.get("ANTHROPIC_API_KEY") else
+                  "gemini" if os.environ.get("GEMINI_API_KEY") else None) if LLM_ON else None
+LLM            = os.environ.get("BOT_LLM", LLM) if LLM_ON else None   # บังคับเลือกได้ด้วย BOT_LLM=claude/gemini
+USE_CLAUDE     = LLM is not None
+GEMINI_MODEL   = os.environ.get("GEMINI_MODEL") or "gemini-3.5-flash-lite"
 BOT_LABEL      = os.environ.get("BOT_LABEL", "")
+if LLM == "gemini" and "Claude" in BOT_LABEL:
+    BOT_LABEL = BOT_LABEL.replace("Claude", "Gemini")
 CLAUDE_MODEL   = "claude-haiku-5-5"
 
 SKEPTIC_PROMPT = """You are SKEPTIC, the risk gatekeeper of a trading bot.
@@ -198,6 +206,18 @@ def plan(c, ask, equity):
             "target": round(entry + REWARD_RISK * risk_sh, 2),
             "risk_per_share": round(risk_sh, 2), "risk_dollars_at_1pct": round(equity * RISK_PCT, 2)}
 
+def ask_gemini(prompt):
+    import requests
+    r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent",
+                      headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"], "Content-Type": "application/json"},
+                      json={"contents": [{"parts": [{"text": prompt}]}],
+                            "generationConfig": {"temperature": 0, "maxOutputTokens": 1024}}, timeout=30)
+    r.raise_for_status()
+    parts = r.json()["candidates"][0]["content"]["parts"]
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+    lines = [l for l in text.splitlines() if l.strip().upper().startswith(("APPROVE", "REJECT"))]
+    return (lines[0] if lines else text.splitlines()[0] if text else "REJECT: empty reply").strip()
+
 def skeptic(c, spread, p, ctx):
     """คืนค่า 1 = เข้าเต็ม, 0.5 = ครึ่งไม้, 0 = ไม่เข้า"""
     rej = []
@@ -212,24 +232,28 @@ def skeptic(c, spread, p, ctx):
     factor = 0.5 if (ctx["drawdown_pct"] > 5 or ctx["losing_streak"] >= 3) else 1
     if USE_CLAUDE:
         try:
-            import anthropic
+            if LLM == "claude":
+                import anthropic
             payload = {"symbol": c["symbol"], "side": "long", "price": c["price"], "sma200": c["sma200"],
                        "sma50": c["sma50"], "return_20d_pct": c["ret20"], "atr_pct": c["atr_pct"],
                        "spread_pct": round(spread * 100, 3), **p, "earnings_date": "unknown",
                        "equity": ctx["equity"], "drawdown_from_peak_pct": ctx["drawdown_pct"],
                        "last_3_trades_pnl": ctx["last3"], "open_positions": ctx["open_positions"]}
-            msg = anthropic.Anthropic().messages.create(
-                model=CLAUDE_MODEL, max_tokens=120,
-                messages=[{"role": "user", "content": SKEPTIC_PROMPT.replace("{data}", json.dumps(payload))}])
-            text = msg.content[0].text.strip().splitlines()[0]
-            say("SKEPTIC", f"Claude: {text}")
+            prompt = SKEPTIC_PROMPT.replace("{data}", json.dumps(payload))
+            if LLM == "gemini":
+                text, who = ask_gemini(prompt), "Gemini"
+            else:
+                msg = anthropic.Anthropic().messages.create(
+                    model=CLAUDE_MODEL, max_tokens=120, messages=[{"role": "user", "content": prompt}])
+                text, who = msg.content[0].text.strip().splitlines()[0], "Claude"
+            say("SKEPTIC", f"{who}: {text}")
             up = text.upper()
             if up.startswith("REJECT"):
                 return 0
             if up.startswith("APPROVE_HALF"):
                 factor = min(factor, 0.5)
         except Exception as e:
-            say("SKEPTIC", f"เรียก Claude ไม่ได้ ใช้กฎในโค้ดอย่างเดียว ({e.__class__.__name__})")
+            say("SKEPTIC", f"เรียก {LLM} ไม่ได้ ใช้กฎในโค้ดอย่างเดียว ({e.__class__.__name__}: {str(e)[:80]})")
     say("SKEPTIC", f"{c['symbol']} ผ่าน" + (" แต่ให้ครึ่งไม้" if factor < 1 else ""), "up")
     return factor
 
