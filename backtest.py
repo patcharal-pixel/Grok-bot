@@ -38,13 +38,18 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backtest.json")
 BASE = dict(risk_pct=0.01, max_pos_pct=0.20, max_positions=3, atr_mult=2.0, max_stop_pct=0.08,
             exit="target", reward_risk=3.0, breakeven_r=2.0, trail_atr=3.0,
             regime=False, min_score=55, min_price=10.0,
-            dd_limit=10.0, dd_pause_days=10, dd_half=5.0)
+            dd_limit=10.0, dd_pause_days=10, dd_half=5.0,
+            size_mode="full")   # full = 1% ของพอร์ตปัจจุบัน, lag = นับกำไรครึ่งเดียว, taper = ลดความเสี่ยงตามกำไร
 
 VARIANTS = [
     ("A", "กฎเดิม (แก้บั๊กหยุดถาวร)", "ถือ 3 ตัว เป้า 3R", {}),
     ("B", "A + กรองตลาด", "ซื้อเฉพาะตอน SPY อยู่เหนือเส้น 200 วัน", {"regime": True}),
     ("C", "B + trailing stop", "ไม่มีเป้าตายตัว ขยับ stop ตามราคา 3×ATR", {"regime": True, "exit": "trail"}),
     ("D", "C + ถือ 8 ตัว", "เหมือน C แต่ถือได้สูงสุด 8 ตัว", {"regime": True, "exit": "trail", "max_positions": 8}),
+    ("D1", "D + ไม้ตามหลังพอร์ต", "คิดขนาดไม้จากพอร์ตที่นับกำไรใหม่แค่ครึ่งเดียว",
+     {"regime": True, "exit": "trail", "max_positions": 8, "size_mode": "lag"}),
+    ("D2", "D + ลดความเสี่ยงตามกำไร", "เสี่ยง 1% → 0.75% เมื่อพอร์ต +20% → 0.5% เมื่อ +50%",
+     {"regime": True, "exit": "trail", "max_positions": 8, "size_mode": "taper"}),
     ("E", "B + ถือ 8 ตัว", "กรองตลาด เป้า 3R ถือได้ 8 ตัว", {"regime": True, "max_positions": 8}),
 ]
 OTHER = [
@@ -118,7 +123,13 @@ def simulate(P, D, days):
             stop = max(entry - P["atr_mult"] * atr, entry * (1 - P["max_stop_pct"]))
             risk = entry - stop
             equity = cash + sum(p["qty"] * (px(k, days[i - 1], "close") or p["entry"]) for k, p in pos.items())
-            qty = math.floor(equity * P["risk_pct"] * factor / risk)
+            base, rp = equity, P["risk_pct"]
+            if P["size_mode"] == "lag" and equity > START_EQUITY:
+                base = START_EQUITY + 0.5 * (equity - START_EQUITY)
+            elif P["size_mode"] == "taper":
+                g = equity / START_EQUITY
+                rp = P["risk_pct"] * (0.5 if g >= 1.5 else 0.75 if g >= 1.2 else 1.0)
+            qty = math.floor(base * rp * factor / risk)
             qty = min(qty, math.floor(equity * P["max_pos_pct"] / entry), math.floor(cash / entry))
             if qty < 1:
                 continue
