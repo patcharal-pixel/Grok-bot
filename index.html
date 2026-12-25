@@ -42,6 +42,7 @@ td:last-child,th:last-child{text-align:right}
 .log{list-style:none;margin:0;padding:0;font-size:13px;max-height:360px;overflow:auto}
 .log li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
 .log b{font-size:12px}
+.log li.day{display:block;position:sticky;top:0;background:var(--card);padding:10px 0 6px;border-bottom:2px solid var(--line)}.log li.day b{font-size:13px;color:var(--ink)}
 .empty{color:var(--mute)}
 </style></head><body>
 <header class="top">
@@ -123,7 +124,12 @@ function render(){
  $('#uni').innerHTML=U.length?U.slice(0,10).map(u=>`<tr><td><b>${esc(u.symbol)}</b> <span class="empty">${esc(u.price)}</span></td><td class="${u.ret20>=0?'up':'dn'}">${fp(u.ret20)}</td><td>${esc(u.score)}</td><td class="${u.status==='ซื้อแล้ว'?'up':(u.status==='ไม่ผ่าน'||u.status==='คะแนนต่ำ')?'dn':''}">${esc(u.status||'–')}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">ยังไม่มีข้อมูล รอบอทรันช่วงตลาดเปิด</td></tr>';
  $('#hm').innerHTML=U.length?U.slice(0,10).map(u=>`<b>${esc(u.symbol)}</b>`+(u.heat||[]).map(v=>{const o=Math.min(1,Math.abs(v)/3);return`<i title="${fp(v)}" style="background:${v>=0?'var(--g)':'var(--r)'};opacity:${(.15+o*.85).toFixed(2)}"></i>`}).join('')).join(''):'<span class="empty" style="grid-column:1/-1">ยังไม่มีข้อมูล</span>';
  $('#trd').innerHTML=tr.length?tr.slice(-10).reverse().map(t=>`<tr><td><b>${esc(t.symbol)}</b></td><td>${esc(t.entry)}</td><td>${esc(t.exit)}</td><td class="${t.pnl>=0?'up':'dn'}">${usd(t.pnl)}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">ยังไม่มีไม้ที่ปิด</td></tr>';
- $('#log').innerHTML=(S.log||[]).slice(0,80).map(l=>`<li><span class="empty">${hm(l.t)}</span><span><b>${esc(l.agent)}</b> <span class="${esc(l.kind)}">${esc(l.msg)}</span></span></li>`).join('');
+ {let last='',out='';const today=new Date().toDateString(),yest=new Date(Date.now()-864e5).toDateString();
+  for(const l of (S.log||[]).slice(0,120)){const d=new Date(l.t);const k=d.toDateString();
+   if(k!==last){last=k;const lab=k===today?'วันนี้':k===yest?'เมื่อวาน':'';
+    out+=`<li class="day"><b>${lab?lab+' · ':''}${d.toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'short',year:'numeric'})}</b></li>`}
+   out+=`<li><span class="empty">${hm(l.t)}</span><span><b>${esc(l.agent)}</b> <span class="${esc(l.kind)}">${esc(l.msg)}</span></span></li>`}
+  $('#log').innerHTML=out}
  lastAgentMsg={};(S.run||[]).forEach(r=>{if(r.agent in IDX)lastAgentMsg[r.agent]=r.msg});
  agents(-1);
 }

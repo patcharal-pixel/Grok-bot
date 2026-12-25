@@ -50,7 +50,7 @@ UNIVERSE = ["AAPL", "MSFT", "NVDA", "AMZN", "META", "GOOGL", "TSLA", "AVGO", "AM
             "CAT", "GE", "F", "GM", "T", "VZ", "PFE", "MRK", "NKE", "SBUX",
             "SPY", "QQQ", "IWM", "DIA", "XLK", "XLF", "XLE", "XLV", "GLD", "TLT"]
 MIN_PRICE      = 10.0
-MAX_SPREAD     = 0.002
+MAX_SPREAD     = 0.01    # 1% เพราะราคาเสนอซื้อขายจาก IEX (บัญชีฟรี) มักห่างผิดปกติ; ถ้าใช้ข้อมูล SIP ลดเหลือ 0.002 ได้
 MIN_SCORE      = 55
 SCAN_TOP       = 40
 TRY_PER_RUN    = 3      # ลองเข้าได้สูงสุดกี่ตัวต่อรอบ
@@ -71,26 +71,20 @@ if LLM == "gemini" and "Claude" in BOT_LABEL:
 CLAUDE_MODEL   = "claude-haiku-5-5"
 
 SKEPTIC_PROMPT = """You are SKEPTIC, the risk gatekeeper of a trading bot.
-Your job is to protect capital, not to find trades. You do not predict prices. When in doubt, REJECT.
+Your job is to protect capital, not to find trades. You do not predict prices.
+Position size is decided by the bot's own rules; you only decide whether this entry is allowed.
 
-Reject if ANY rule is broken:
+REJECT if ANY rule is broken:
 1. Trend: long only if price > 200-day moving average.
-2. Never add to a losing position. No re-entry in a symbol that hit its stop today.
-3. Risk per trade <= 1% of equity (shares x distance to stop).
-4. Stop is set before entry, <= 8% below entry, and never moved further away.
-5. Exit is a trailing stop (3x ATR below the highest close); no fixed target. Reward-to-risk check does not apply.
-6. No entry if earnings are within 2 trading days, or within 30 min of CPI / FOMC / jobs reports.
-   If earnings date is "unknown", allow HALF size only.
-7. Last 3 closed trades all losses, or drawdown from peak > 5% -> HALF size at most.
-   (Drawdown > 10% is handled by the bot with a 10-day pause.)
-8. Spread <= 0.2%. Max 8 open positions.
-If data for rules 1, 3 or 4 is missing, REJECT. Never invent data you were not given.
+2. Risk per trade <= 1% of equity (shares x distance to stop).
+3. Stop is set before entry and is <= 8% below entry.
+4. The data looks inconsistent or implausible (for example price far from its moving averages for no reason, or a negative or zero value).
+Do not reject because of information you were not given (such as earnings dates or news). Never invent data.
 
 Input: {data}
 
 Reply with exactly one line:
 APPROVE: <reason, max 15 words>
-APPROVE_HALF: <reason>
 REJECT: <rule number> <reason>"""
 
 KEY, SECRET = os.environ["APCA_API_KEY_ID"], os.environ["APCA_API_SECRET_KEY"]
@@ -236,7 +230,7 @@ def skeptic(c, spread, p, ctx):
                 import anthropic
             payload = {"symbol": c["symbol"], "side": "long", "price": c["price"], "sma200": c["sma200"],
                        "sma50": c["sma50"], "return_20d_pct": c["ret20"], "atr_pct": c["atr_pct"],
-                       "spread_pct": round(spread * 100, 3), **p, "earnings_date": "unknown",
+                       "spread_pct": round(spread * 100, 3), **p,
                        "equity": ctx["equity"], "drawdown_from_peak_pct": ctx["drawdown_pct"],
                        "last_3_trades_pnl": ctx["last3"], "open_positions": ctx["open_positions"]}
             prompt = SKEPTIC_PROMPT.replace("{data}", json.dumps(payload))
@@ -250,8 +244,7 @@ def skeptic(c, spread, p, ctx):
             up = text.upper()
             if up.startswith("REJECT"):
                 return 0
-            if up.startswith("APPROVE_HALF"):
-                factor = min(factor, 0.5)
+            # ขนาดไม้ไม่ขึ้นกับ AI: AI ทำได้แค่ผ่าน / ไม่ผ่าน
         except Exception as e:
             say("SKEPTIC", f"เรียก {LLM} ไม่ได้ ใช้กฎในโค้ดอย่างเดียว ({e.__class__.__name__}: {str(e)[:80]})")
     say("SKEPTIC", f"{c['symbol']} ผ่าน" + (" แต่ให้ครึ่งไม้" if factor < 1 else ""), "up")
@@ -261,7 +254,7 @@ def sizer(c, p, factor, acct, meta):
     equity, bp = float(acct.equity), float(acct.buying_power)
     risk_dollars = equity * RISK_PCT * factor
     qty = math.floor(risk_dollars / max(p["risk_per_share"], 0.01))
-    qty = min(qty, math.floor(equity * MAX_POS_PCT / p["entry"]), math.floor(bp * 0.95 / p["entry"]))
+    qty = min(qty, math.floor(equity * MAX_POS_PCT / p["entry"]), math.floor(min(bp, float(acct.cash)) * 0.95 / p["entry"]))
     if qty < 1:
         say("SIZER", f"{c['symbol']} ขนาดไม้ไม่ถึง 1 หุ้น ข้าม")
         return False
