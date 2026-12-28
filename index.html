@@ -1,161 +1,279 @@
 <!DOCTYPE html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Grok Bot · Live</title>
+<title>Grok Bot · Desk</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#eef2ef,#0b100e);--card:light-dark(#fff,#141b18);--ink:light-dark(#0f1512,#e4eee8);--mute:light-dark(#5f6e66,#8d9c94);--line:light-dark(#dfe6e1,#243029);--g:light-dark(#0f8a4b,#3ddc84);--gs:light-dark(#e1f4e8,#10301f);--r:light-dark(#cf3426,#ff6b5e)}
+:root{color-scheme:dark;--bg:#06080b;--pn:#0c1016;--ln:#1a222d;--ink:#e6edf3;--mu:#7d8a99;--g:#2ee6a0;--r:#ff5872;--a:#ffc23d;--v:#9a8cff;--o:#ff9a4a;--c:#4cc9f0}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
-h2{font-size:13px;font-weight:600;color:var(--mute);margin:0 0 8px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
-.up{color:var(--g)}.dn{color:var(--r)}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+.m{font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.up{color:var(--g)}.dn{color:var(--r)}.am{color:var(--a)}.mu{color:var(--mu)}
+.wrap{max-width:1280px;margin:auto;padding:10px 10px 28px}
+.pn{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:12px;position:relative}
+.pn.glow{border-color:color-mix(in srgb,var(--g) 55%,var(--ln));box-shadow:0 0 0 1px color-mix(in srgb,var(--g) 18%,transparent),0 0 24px -8px var(--g)}
+h2{margin:0 0 8px;font:600 11px "JetBrains Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);display:flex;justify-content:space-between;gap:8px;align-items:center}
+h2::before{content:"◆";color:var(--c);margin-right:6px;font-size:9px}h2 span{margin-right:auto}
+/* header */
+.hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lg{display:flex;gap:6px}.lg i{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-style:normal;font-size:20px}
+.lg .x{background:linear-gradient(145deg,#2a1608,#120a04);border:1px solid #6b3a14;color:var(--o)}
+.lg .y{background:linear-gradient(145deg,#191338,#0b0820);border:1px solid #3b2f8a;color:var(--v)}
+.tt small{display:block;font:600 10px "JetBrains Mono",monospace;color:var(--mu);letter-spacing:.1em}
+.tt b{font:700 22px/1.1 "JetBrains Mono",monospace;letter-spacing:.02em}.tt b em{font-style:normal;color:var(--o)}.tt b u{text-decoration:none;color:var(--v)}
+.clk{margin-left:auto;text-align:right}.clk b{font:700 22px "JetBrains Mono",monospace}.clk small{display:block;color:var(--mu);font-size:12px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mu);margin-right:5px;vertical-align:middle}.dot.on{background:var(--g);box-shadow:0 0 8px var(--g);animation:bl 1.6s infinite}@keyframes bl{50%{opacity:.35}}
+/* tape */
+.tape{margin:10px 0;display:flex;gap:8px;align-items:center;border:1px solid var(--ln);border-radius:10px;background:var(--pn);overflow:hidden;padding:6px 8px}
+.tape .tag{flex:none;font:700 11px "JetBrains Mono",monospace;padding:4px 8px;border-radius:6px;border:1px solid var(--a);color:var(--a)}
+.tape .tag.on{border-color:var(--g);color:var(--g)}
+.rail{overflow:hidden;flex:1;mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+.roll{display:flex;gap:22px;width:max-content;animation:tk 60s linear infinite;font:12px "JetBrains Mono",monospace}
+.roll b{margin-right:6px}@keyframes tk{to{transform:translateX(-50%)}}
+.acc{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.acc button{font:inherit;min-height:44px;padding:6px 12px;border-radius:10px;border:1px solid var(--ln);background:var(--pn);color:var(--ink);cursor:pointer;text-align:left}
+.acc button[aria-pressed=true]{border-color:var(--g);box-shadow:0 0 16px -6px var(--g)}.acc b{display:block;font-size:13px}
+/* grid */
+.g{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:880px){.g{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}.full{grid-column:1/-1}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.g3,.g2{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.pnl{font:700 clamp(34px,9vw,52px)/1.05 "JetBrains Mono",monospace;letter-spacing:-.02em}
+.pnl.up{text-shadow:0 0 22px color-mix(in srgb,var(--g) 45%,transparent)}.pnl.dn{text-shadow:0 0 22px color-mix(in srgb,var(--r) 45%,transparent)}
+.sub{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font:12px "JetBrains Mono",monospace;color:var(--mu);margin:6px 0 10px}
+.k4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.k4 span{display:block;font:600 10px "JetBrains Mono",monospace;color:var(--mu);letter-spacing:.06em}.k4 b{font:600 16px "JetBrains Mono",monospace}
+svg.ch{width:100%;height:130px;display:block}
+.badge{font:700 10px "JetBrains Mono",monospace;padding:2px 6px;border-radius:5px;letter-spacing:.06em}
+.badge.g{color:var(--g);background:color-mix(in srgb,var(--g) 14%,transparent)}.badge.r{color:var(--r);background:color-mix(in srgb,var(--r) 14%,transparent)}.badge.a{color:var(--a);background:color-mix(in srgb,var(--a) 14%,transparent)}
+/* field */
+.field{padding:8px}
+#fx{width:100%;height:560px;display:block}@media(min-width:600px){#fx{height:420px}}
+.ban{margin:4px auto 8px;width:fit-content;padding:6px 16px;border-radius:8px;text-align:center;font:700 13px "JetBrains Mono",monospace;min-width:200px;max-width:calc(100% - 24px);color:#06080b;background:var(--a);transition:background .4s}
+.ban small{display:block;font:600 10px "JetBrains Mono",monospace;opacity:.75;letter-spacing:.08em}
+.ban.g{background:var(--g)}.ban.r{background:var(--r);color:#fff}.ban.mu{background:#2a3340;color:var(--ink)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 2px;scrollbar-width:none}
+.chips button{flex:none;font:600 12px "JetBrains Mono",monospace;min-height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--ln);background:#0a0e13;color:var(--ink);cursor:pointer}
+.chips button[aria-pressed=true]{border-color:var(--c);color:var(--c)}
+.chips i{font-style:normal;display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px}
+/* matrix */
+.mx{display:grid;grid-template-columns:62px minmax(0,1fr) 44px;gap:6px 8px;align-items:center;font:12px "JetBrains Mono",monospace}
+.bar{height:10px;background:#141b24;border-radius:3px;position:relative;overflow:hidden}.bar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:#2b3644}
+.bar i{position:absolute;top:0;bottom:0;border-radius:3px}
+.gauge{height:14px;border-radius:4px;background:#141b24;position:relative;overflow:hidden;margin:6px 0 4px}.gauge i{position:absolute;left:0;top:0;bottom:0}
+.gauge u{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink)}
+.row{display:flex;justify-content:space-between;gap:8px;font:12px "JetBrains Mono",monospace;padding:3px 0}
+/* lists */
+.fl{display:grid;gap:6px}
+.fl div{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 8px;border:1px solid var(--ln);border-radius:8px;font:12px "JetBrains Mono",monospace;background:#0a0e13}
+.fl em{font-style:normal;font-weight:700;font-size:10px;padding:2px 6px;border-radius:4px}
+.log{list-style:none;margin:0;padding:0;font:12px "JetBrains Mono",monospace;max-height:340px;overflow:auto}
+.log li{display:grid;grid-template-columns:44px 68px minmax(0,1fr);gap:6px;padding:5px 0;border-bottom:1px dashed var(--ln)}
+.log li.day{display:block;position:sticky;top:0;background:var(--pn);padding:8px 0 5px;border-bottom:1px solid var(--ln);font-family:"IBM Plex Sans Thai",sans-serif;font-weight:600;color:var(--ink)}
+.log .ag{color:var(--c)}
+.empty{color:var(--mu);font-size:13px}
+.note{font-size:12px;color:var(--mu);margin:12px 2px 0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;max-width:1240px;margin:auto}
-.logo{width:38px;height:38px;border-radius:10px;background:var(--ink);position:relative;flex:none}
-.logo::before,.logo::after{content:"";position:absolute;top:15px;width:6px;height:9px;border-radius:3px;background:var(--bg)}
-.logo::before{left:11px}.logo::after{right:11px}
-.top b{font-size:17px;display:block;line-height:1.2}.top small{color:var(--mute)}
-.eq{margin-left:auto;text-align:right}.eq strong{font-size:34px;line-height:1;display:block}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mute);margin-right:4px}
-.dot.on{background:var(--g);animation:p 1.6s infinite}@keyframes p{50%{opacity:.3}}
-.note{max-width:1240px;margin:0 auto;padding:0 16px 6px;font-size:13px;color:var(--mute)}
-.grid{max-width:1240px;margin:auto;padding:8px 16px 24px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
-@media(min-width:900px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr)}.hubc{grid-column:2;grid-row:1/span 2}}
-#hub{width:100%;aspect-ratio:1/1;max-height:560px;display:block}
-.hubc{padding:8px;position:relative}
-.bub{margin:0 8px 8px;padding:10px 12px;border-radius:12px;background:var(--gs);font-size:14px;min-height:48px}
-.bub b{margin-right:6px}
-.kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.kpi div{background:var(--bg);border-radius:10px;padding:8px}
-.kpi span{display:block;font-size:12px;color:var(--mute)}.kpi b{font-size:17px}
-.ag{display:grid;gap:6px}
-.ag div{display:grid;grid-template-columns:76px minmax(0,1fr);gap:8px;align-items:center;padding:7px 8px;border-radius:10px;transition:background .3s}
-.ag div.on{background:var(--gs)}
-.ag b{font-size:13px}.ag span{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-svg.ch{width:100%;height:120px;display:block}
-.cap{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:4px}
-table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--mute);font-weight:600}
-td:last-child,th:last-child{text-align:right}
-.hm{display:grid;grid-template-columns:56px repeat(12,minmax(0,1fr));gap:3px;font-size:12px;align-items:center}
-.hm i{height:18px;border-radius:3px;display:block}
-.log{list-style:none;margin:0;padding:0;font-size:13px;max-height:360px;overflow:auto}
-.log li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
-.log b{font-size:12px}
-.log li.day{display:block;position:sticky;top:0;background:var(--card);padding:10px 0 6px;border-bottom:2px solid var(--line)}.log li.day b{font-size:13px;color:var(--ink)}
-.empty{color:var(--mute)}
-</style></head><body>
-<header class="top">
- <div class="logo" aria-hidden="true"></div>
- <div><b>Grok Bot</b><small><span class="dot" id="dot"></span><span id="stat">กำลังโหลด…</span></small></div>
- <div class="eq"><strong id="eqv">–</strong><span id="eqc"></span></div>
+</style></head><body><div class="wrap">
+<header class="hd">
+ <div class="lg" aria-hidden="true"><i class="x">◎</i><i class="y">✦</i></div>
+ <div class="tt"><small><span class="dot" id="dot"></span>MULTI-AGENT DESK · ALPACA PAPER</small><b><em>RULES D</em> × <u id="ai">SKEPTIC</u></b></div>
+ <div class="clk"><b class="m" id="clk">--:--:--</b><small id="stat">กำลังโหลด…</small></div>
 </header>
-<style>.acc{max-width:1240px;margin:0 auto;padding:0 16px 8px;display:none;gap:8px;flex-wrap:wrap}
-.acc button{font:inherit;font-size:14px;min-height:44px;padding:6px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-align:left}
-.acc button[aria-pressed=true]{border-color:var(--g);background:var(--gs)}.acc b{display:block}</style>
+<div class="tape"><span class="tag" id="reg">REGIME</span><div class="rail"><div class="roll" id="roll"></div></div></div>
 <div class="acc" id="acc"></div>
-<p class="note">ข้อมูลจริงจากบัญชี Paper Trading ของ Alpaca (เงินจำลอง) อัปเดตทุกรอบที่บอทรัน ประมาณทุก 15 นาทีช่วงตลาดสหรัฐเปิด</p>
-<main class="grid">
- <section class="card hubc"><canvas id="hub" aria-label="AI หัวหน้าส่งงานให้ agent แต่ละตัว"></canvas><div class="bub" id="bub">กำลังโหลด…</div></section>
- <section class="card"><h2>ทีม AI รอบล่าสุด</h2><div class="ag" id="ag"></div></section>
- <section class="card"><h2>ภาพรวมพอร์ต</h2><div class="kpi" id="kpi"></div>
-  <svg class="ch" id="eqch" viewBox="0 0 100 40" preserveAspectRatio="none" style="margin-top:10px"></svg><div class="cap"><span>มูลค่าพอร์ต</span><span id="eqr"></span></div></section>
- <section class="card"><h2>สถานะที่ถืออยู่</h2><table><thead><tr><th>หุ้น</th><th>ราคา</th><th>stop / เป้า</th><th>กำไร/ขาดทุน</th></tr></thead><tbody id="pos"></tbody></table></section>
- <section class="card"><h2>หุ้นที่สแกนรอบล่าสุด</h2><table><thead><tr><th>หุ้น</th><th>20 วัน</th><th>คะแนน</th><th>ผล</th></tr></thead><tbody id="uni"></tbody></table></section>
- <section class="card"><h2>Heatmap · 12 วันล่าสุด</h2><div class="hm" id="hm"></div></section>
- <section class="card"><h2>ไม้ที่ปิดแล้ว</h2><table><thead><tr><th>หุ้น</th><th>เข้า</th><th>ออก</th><th>ผล</th></tr></thead><tbody id="trd"></tbody></table></section>
- <section class="card" style="grid-column:1/-1"><h2>บันทึกการตัดสินใจ</h2><ul class="log" id="log"></ul></section>
+<main class="g">
+ <section class="pn" id="pnlp">
+  <h2><span>Net PnL · <b id="lab" style="color:var(--ink)">–</b></span><span class="badge" id="hi"></span></h2>
+  <div class="pnl m" id="pnl">–</div>
+  <div class="sub"><span id="se">–</span><span id="cash">–</span></div>
+  <div class="k4" id="k4"></div>
+ </section>
+ <section class="pn"><h2><span>Equity curve</span><span class="mu m" id="eqr"></span></h2><svg class="ch" id="eqch" viewBox="0 0 100 40" preserveAspectRatio="none"></svg></section>
+ <section class="pn field full">
+  <h2 style="padding:4px 4px 0"><span>Rules · Score · Orbit</span><span class="mu m" id="cyc"></span></h2>
+  <canvas id="fx" aria-label="ภาพกฎให้คะแนนหุ้นที่สแกนรอบล่าสุด"></canvas>
+  <div class="ban" id="ban"><small>รอข้อมูล</small>–</div>
+  <div class="chips" id="chips" aria-label="เลือกหุ้นเพื่อดูรายละเอียด"></div>
+ </section>
+ <div class="g2 full" id="cards"></div>
+ <div class="g3 full">
+  <section class="pn"><h2><span>Signal matrix</span><span class="m" id="mxs"></span></h2><div class="mx" id="mx"></div></section>
+  <section class="pn"><h2><span>Score gate</span><span class="badge" id="gb"></span></h2><div id="gate"></div></section>
+  <section class="pn"><h2><span>Risk desk</span><span class="badge" id="rb"></span></h2><div id="risk"></div></section>
+ </div>
+ <section class="pn"><h2><span>Positions · Fills</span><span class="mu m" id="fc"></span></h2><div class="fl" id="fl"></div></section>
+ <section class="pn"><h2><span>Agent link · Trace</span><span class="mu m" id="lc"></span></h2><ul class="log" id="log"></ul></section>
 </main>
+<p class="note">ทุกตัวเลขบนหน้านี้มาจากบัญชี Paper Trading ของ Alpaca (เงินจำลอง) อัปเดตทุกรอบที่บอทรัน ประมาณทุก 15 นาทีช่วงตลาดสหรัฐฯ เปิด กราฟราคาย่อสร้างจากผลตอบแทนรายวัน 12 วันล่าสุด ไม่ใช่กราฟเรียลไทม์</p>
+</div>
 <script>
-function Hub(cv,labels,pal){
- const ctx=cv.getContext('2d');let W=0,H=0;
- const hairs=[...Array(280)].map(()=>({a:Math.random()*6.283,l:.5+Math.random()*.55,w:Math.random()*6.283}));
- const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
- let active=-1,blink=0;
- function size(){const d=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
- const ro=new ResizeObserver(size);ro.observe(cv);
- function dark(){const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme:dark)').matches}
- function P(i){const a=-Math.PI/2+i*2*Math.PI/labels.length,R=Math.min(W,H)*.39;return[W/2+Math.cos(a)*R,H/2+Math.sin(a)*R]}
- function frame(ms){const t=still?1:ms/1000,c=pal[dark()?1:0],cx=W/2,cy=H/2,r=Math.min(W,H)*.17;
-  ctx.clearRect(0,0,W,H);ctx.lineCap='round';
-  labels.forEach((n,i)=>{const[x,y]=P(i),on=i===active,mx=(cx+x)/2+Math.sin(t*1.3+i)*r*.7,my=(cy+y)/2+Math.cos(t*1.1+i*2)*r*.7;
-   ctx.strokeStyle=on?c.hot:c.ten;ctx.lineWidth=on?3.2:1.6;ctx.beginPath();ctx.moveTo(cx,cy);ctx.quadraticCurveTo(mx,my,x,y);ctx.stroke();
-   if(on){const p=(t*.9)%1,q=1-p;ctx.fillStyle=c.hot;ctx.beginPath();ctx.arc(q*q*cx+2*q*p*mx+p*p*x,q*q*cy+2*q*p*my+p*p*y,5,0,7);ctx.fill()}});
-  ctx.lineWidth=1;ctx.strokeStyle=c.hair;ctx.beginPath();
-  hairs.forEach(h=>{const a=h.a+Math.sin(t*.8+h.w)*.07,L=r*(h.l+.1*Math.sin(t*2+h.w)),s=r*.3;ctx.moveTo(cx+Math.cos(a)*s,cy+Math.sin(a)*s);ctx.lineTo(cx+Math.cos(a)*(s+L),cy+Math.sin(a)*(s+L))});ctx.stroke();
-  const fr=r*.42;ctx.fillStyle=c.core;ctx.beginPath();ctx.roundRect?ctx.roundRect(cx-fr,cy-fr*.9,fr*2,fr*1.8,fr*.5):ctx.rect(cx-fr,cy-fr*.9,fr*2,fr*1.8);ctx.fill();
-  const bl=(t%4)<.12?.2:1;ctx.fillStyle=c.eye;[-1,1].forEach(s=>{ctx.beginPath();ctx.ellipse(cx+s*fr*.38,cy-fr*.05,fr*.13,fr*.24*bl,0,0,7);ctx.fill()});
-  ctx.font='600 12px "IBM Plex Sans Thai",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-  labels.forEach((n,i)=>{const[x,y]=P(i),on=i===active,w=ctx.measureText(n).width+22;ctx.fillStyle=on?c.hot:c.node;ctx.beginPath();ctx.roundRect?ctx.roundRect(x-w/2,y-15,w,30,15):ctx.rect(x-w/2,y-15,w,30);ctx.fill();ctx.fillStyle=on?c.onInk:c.nodeInk;ctx.fillText(n,x,y+1)});
-  requestAnimationFrame(frame)}
- requestAnimationFrame(frame);
- return{set(i){active=i}}
-}
-</script><script>
 {
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const AG=[['SCAN','หาหุ้นซื้อขายมากสุดของวัน'],['FUND','ให้คะแนนแนวโน้มรายวัน'],['BOOK','เช็กสภาพคล่อง'],['SKEPTIC','ด่านความเสี่ยง'],['SIZER','ขนาดไม้เสี่ยง 1%'],['UNLOAD','ดูแลสถานะ ย้าย stop']];
-const IDX=Object.fromEntries(AG.map((a,i)=>[a[0],i]));
-const hub=Hub($('#hub'),AG.map(a=>a[0]),[
- {hot:'#0f8a4b',ten:'rgba(15,138,75,.45)',hair:'rgba(15,138,75,.28)',core:'#fff',eye:'#0f1512',node:'#e1f4e8',nodeInk:'#0f5a33',onInk:'#fff'},
- {hot:'#3ddc84',ten:'rgba(61,220,132,.4)',hair:'rgba(61,220,132,.25)',core:'#e4eee8',eye:'#0b100e',node:'#10301f',nodeInk:'#9ff0c2',onInk:'#0b100e'}]);
-const usd=v=>v==null?'–':(v<0?'-$':'$')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-const fp=v=>(v>=0?'+':'')+Number(v).toFixed(2)+'%';
+const usd=(v,s)=>v==null||isNaN(v)?'–':(v<0?'-':s?'+':'')+'$'+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fp=v=>v==null||isNaN(v)?'–':(v>=0?'+':'')+Number(v).toFixed(2)+'%';
 const hm=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})};
-const ago=t=>{const m=Math.round((Date.now()-new Date(t))/60000);return m<1?'เมื่อสักครู่':m<60?m+' นาทีที่แล้ว':m<1440?Math.round(m/60)+' ชั่วโมงที่แล้ว':Math.round(m/1440)+' วันที่แล้ว'};
-let S=null,step=0,lastAgentMsg={},ST={},cur='a';
-function line(svg,arr,col){if(arr.length<2){svg.innerHTML='';return}const lo=Math.min(...arr),hi=Math.max(...arr),k=hi-lo||1,n=arr.length-1;
- const pts=arr.map((v,i)=>`${(i/n*100).toFixed(2)},${(38-(v-lo)/k*36).toFixed(2)}`).join(' ');
- svg.innerHTML=`<polygon points="0,40 ${pts} 100,40" fill="${col}" opacity=".12"/><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/>`}
+const ago=t=>{const m=Math.round((Date.now()-new Date(t))/60000);return isNaN(m)?'':m<1?'เมื่อสักครู่':m<60?m+' นาทีที่แล้ว':m<1440?Math.round(m/60)+' ชม.ที่แล้ว':Math.round(m/1440)+' วันที่แล้ว'};
+const STILL=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const COL={'ซื้อแล้ว':'#2ee6a0','ไม่ผ่าน':'#ff5872','คะแนนต่ำ':'#5b6878','รอตลาดขาขึ้น':'#ffc23d'};
+const MIN=55;
+let ST={},cur='a',S=null,focus=0,pinned=false,nodes=[],regime=null;
+
+// ---------- score breakdown (same formula as bot.py) ----------
+function parts(u){
+ if(!u||u.sma200==null)return null;
+ const above=u.price>u.sma200;
+ const mom=Math.max(-30,Math.min(30,(u.ret20||0)*3));
+ const s50=u.price>u.sma50?10:-10, cross=u.sma50>u.sma200?5:-5, atr=-Math.max(0,(u.atr_pct||0)-4)*3;
+ return{above,rows:[['TREND',above?50:0,50,'ราคาเหนือเส้น 200 วัน'],['MOM 20D',mom,30,'ผลตอบแทน 20 วัน ×3'],['SMA50',s50,10,'ราคาเหนือเส้น 50 วัน'],['50>200',cross,5,'เส้น 50 วันเหนือเส้น 200 วัน'],['ATR',atr,15,'หักถ้าผันผวนเกิน 4%/วัน']]}}
+function verdict(u){
+ const st=u.status||'';if(st==='ซื้อแล้ว')return['g','ซื้อแล้ว'];if(st==='ไม่ผ่าน')return['r','ไม่ผ่านด่าน SKEPTIC / BOOK'];
+ if(st==='รอตลาดขาขึ้น')return['a','คะแนนผ่าน · รอตลาดขาขึ้น'];if(u.score<MIN)return['mu','คะแนนต่ำกว่า '+MIN];return['a','คะแนนผ่าน · ยังไม่ถึงคิว']}
+function closes(u){const h=u.heat||[];const a=[u.price];for(let i=h.length-1;i>=0;i--)a.unshift(a[0]/(1+h[i]/100));return a}
+
+// ---------- canvas field ----------
+const cv=$('#fx'),ctx=cv.getContext('2d');let W=0,H=0;
+function size(){const d=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
+new ResizeObserver(size).observe(cv);
+const fib=[...Array(900)].map(()=>({a:Math.random()*6.283,r:Math.random(),s:.2+Math.random()*.8,p:Math.random()*6.283}));
+const orb=[...Array(700)].map(()=>({a:Math.random()*6.283,r:Math.random(),s:.3+Math.random(),p:Math.random()*6.283}));
+let needle=0;
+function frame(ms){
+ if(W<50||H<50){requestAnimationFrame(frame);return}
+ const t=STILL?2:ms/1000;ctx.clearRect(0,0,W,H);
+ const narrow=W<600;let lx,ly,gx,gy,rx,ry,R;
+ if(narrow){R=Math.min(W*.27,H*.15);lx=W*.5;ly=H*.17;gx=W*.5;gy=H*.42;rx=W*.5;ry=H*.73}
+ else{R=Math.min(W*.17,H*.34);lx=W*.23;ly=H*.47;gx=W*.5;gy=H*.47;rx=W*.76;ry=H*.47}
+ const cy=ly;
+ const u=nodes[focus];
+ // left rules orb (orange)
+ for(const f of fib){const a=f.a+t*.15*f.s,rr=R*(.2+f.r*.95)*(1+.04*Math.sin(t*2+f.p));
+  ctx.fillStyle=`rgba(255,${120+f.r*80|0},60,${.08+.25*(1-f.r)})`;ctx.fillRect(lx+Math.cos(a)*rr,ly+Math.sin(a)*rr*.92,1.3,1.3)}
+ ctx.strokeStyle='rgba(255,154,74,.9)';ctx.lineWidth=2;[.22,.32].forEach((k,i)=>{ctx.beginPath();ctx.ellipse(lx,ly,R*k,R*k*(i?.55:1),t*(i?.6:-.4),0,7);ctx.stroke()});
+ ctx.fillStyle='#ff9a4a';ctx.beginPath();ctx.arc(lx,ly,R*.08,0,7);ctx.fill();
+ // rays: spread perpendicular to the direction A→B, converge at B
+ function rays(ax,ay,bx,by,n,spreadA,spreadB,col,rev){const dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,px=-uy,py=ux;
+  for(let i=0;i<n;i++){const k=i/(n-1)-.5,sx=ax+px*k*spreadA+ux*R*.3,sy=ay+py*k*spreadA+uy*R*.3;ctx.strokeStyle=col(i);ctx.beginPath();
+   if(!rev){ctx.moveTo(sx,sy);ctx.bezierCurveTo(sx+ux*L*.45,sy+uy*L*.45,bx-ux*L*.3+px*k*spreadB,by-uy*L*.3+py*k*spreadB,bx,by)}
+   else{ctx.moveTo(ax,ay);ctx.bezierCurveTo(ax+ux*L*.3+px*k*spreadB,ay+uy*L*.3+py*k*spreadB,bx-ux*L*.45+px*k*spreadA,by-uy*L*.45+py*k*spreadA,bx-ux*R*.45+px*k*spreadA*.6,by-uy*R*.45+py*k*spreadA*.6)}
+   ctx.stroke()}}
+ const P=u&&parts(u);ctx.lineWidth=1;
+ rays(lx,ly,gx,gy,46,R*1.6,R*.3,i=>`rgba(255,${110+i*2},${90+i*3},.12)`);
+ // input labels around left orb
+ ctx.font='600 10px "JetBrains Mono",monospace';ctx.textBaseline='middle';
+ if(P)P.rows.forEach((r,i)=>{const a=narrow?(Math.PI+(i<3?-.55+i*.55:0)+(i>=3?Math.PI+(i-3.5)*.9:0)):(-2.4+i*1.2),
+   x=lx+Math.cos(a+Math.sin(t*.5+i)*.04)*R*(narrow?1.25:.95),y=ly+Math.sin(a+Math.sin(t*.5+i)*.04)*R*(narrow?.95:.85),txt=r[0]+' '+(r[1]>=0?'+':'')+Math.round(r[1]),w=ctx.measureText(txt).width+12;
+  const c=r[1]>0?'#2ee6a0':r[1]<0?'#ff5872':'#7d8a99';ctx.fillStyle='rgba(6,8,11,.85)';ctx.strokeStyle=c;ctx.beginPath();ctx.roundRect?ctx.roundRect(x-w/2,y-9,w,18,4):ctx.rect(x-w/2,y-9,w,18);ctx.fill();ctx.stroke();ctx.fillStyle=c;ctx.textAlign='center';ctx.fillText(txt,x,y+.5)});
+ // right orbit (violet)
+ for(const f of orb){const a=f.a-t*.1*f.s,rr=R*(.15+f.r*.85);ctx.fillStyle=`rgba(${140+f.r*60|0},120,255,${.06+.22*(1-f.r)})`;ctx.fillRect(rx+Math.cos(a)*rr,ry+Math.sin(a)*rr,1.3,1.3)}
+ const gr=ctx.createRadialGradient(rx,ry,0,rx,ry,R*.45);gr.addColorStop(0,'rgba(154,140,255,.55)');gr.addColorStop(1,'rgba(154,140,255,0)');ctx.fillStyle=gr;ctx.beginPath();ctx.arc(rx,ry,R*.45,0,7);ctx.fill();
+ ctx.strokeStyle='#9a8cff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(rx,ry,R*.2,0,7);ctx.stroke();
+ ctx.fillStyle='#fff';ctx.font='700 '+(R*.2|0)+'px system-ui';ctx.textAlign='center';ctx.fillText('✦',rx,ry+1);
+ ctx.strokeStyle='rgba(154,140,255,.35)';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(rx,ry,R*1.02,0,7);ctx.stroke();
+ // core → right rays
+ for(let i=0;i<30;i++){const k=i/29-.5;ctx.strokeStyle='rgba(76,201,240,.09)';ctx.beginPath();ctx.moveTo(gx,gy);ctx.lineTo(rx+(narrow?k*R*1.6:-R*.45),ry+(narrow?-R*.45:k*R*1.4));ctx.stroke()}
+ // nodes on orbit
+ const n=nodes.length;ctx.font='700 '+(narrow?9:10)+'px "JetBrains Mono",monospace';
+ nodes.forEach((s,i)=>{const a=-Math.PI/2+i*6.283/n+t*.03,x=rx+Math.cos(a)*R*1.02,y=ry+Math.sin(a)*R*1.02,on=i===focus,c=COL[s.status]||(s.score>=MIN?'#ffc23d':'#5b6878'),rr=narrow?13:16;
+  if(on){ctx.strokeStyle=c;ctx.lineWidth=1.5;ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(gx,gy);ctx.lineTo(x,y);ctx.stroke();ctx.setLineDash([])}
+  ctx.fillStyle=on?c:'#0b0f15';ctx.strokeStyle=c;ctx.lineWidth=on?2.5:1.5;ctx.beginPath();ctx.arc(x,y,rr,0,7);ctx.fill();ctx.stroke();
+  ctx.fillStyle=on?'#06080b':c;ctx.textAlign='center';ctx.fillText(s.symbol.slice(0,4),x,y+.5);
+  if(!narrow||on){ctx.fillStyle=c;ctx.font='600 9px "JetBrains Mono",monospace';ctx.fillText(String(s.score),x,y+rr+9);ctx.font='700 '+(narrow?9:10)+'px "JetBrains Mono",monospace'}});
+ // score core gauge
+ const target=u?Math.max(0,Math.min(100,u.score))/100:0;needle+=(target-needle)*(STILL?1:.08);
+ const gR=Math.min(R*.42,40);ctx.lineWidth=5;ctx.lineCap='round';
+ ctx.strokeStyle='#ff5872';ctx.beginPath();ctx.arc(gx,gy,gR,Math.PI*.75,Math.PI*.75+Math.PI*1.5*MIN/100);ctx.stroke();
+ ctx.strokeStyle='#2ee6a0';ctx.beginPath();ctx.arc(gx,gy,gR,Math.PI*.75+Math.PI*1.5*MIN/100,Math.PI*2.25);ctx.stroke();
+ ctx.fillStyle='#06080b';ctx.beginPath();ctx.arc(gx,gy,gR-6,0,7);ctx.fill();
+ const na=Math.PI*.75+Math.PI*1.5*needle;ctx.strokeStyle='#ffc23d';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(gx,gy);ctx.lineTo(gx+Math.cos(na)*(gR-9),gy+Math.sin(na)*(gR-9));ctx.stroke();
+ ctx.fillStyle='#e6edf3';ctx.font='700 15px "JetBrains Mono",monospace';ctx.fillText(u?(isNaN(+u.score)?'HOLD':String(u.score)):'–',gx,gy+gR*.55);
+ ctx.font='600 9px "JetBrains Mono",monospace';ctx.fillStyle='#2ee6a0';ctx.fillText('PASS ≥'+MIN,gx,gy-gR-12);
+ ctx.fillStyle='#7d8a99';ctx.fillText('กฎ D',lx+(narrow?R*1.15:0),ly+(narrow?R*.75:R*1.05));ctx.fillText(S&&S.use_claude?'AI SKEPTIC':'RULES ONLY',rx,ry+(narrow?R*1.38:R*1.3));
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+
+// ---------- render ----------
+function line(svg,arr,col,marks){
+ if(arr.length<2){svg.innerHTML='<text x="50" y="22" fill="#7d8a99" font-size="4" text-anchor="middle">ยังไม่มีข้อมูล</text>';return}
+ const all=arr.concat((marks||[]).map(m=>m[0]).filter(v=>v!=null));const lo=Math.min(...all),hi=Math.max(...all),k=hi-lo||1,n=arr.length-1,Y=v=>(37-(v-lo)/k*34).toFixed(2);
+ const pts=arr.map((v,i)=>`${(i/n*100).toFixed(2)},${Y(v)}`).join(' ');
+ let m='';(marks||[]).forEach(([v,c])=>{if(v!=null)m+=`<line x1="0" x2="100" y1="${Y(v)}" y2="${Y(v)}" stroke="${c}" stroke-width="1" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>`});
+ svg.innerHTML=`<defs><linearGradient id="f${svg.id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>${m}<polygon points="0,40 ${pts} 100,40" fill="url(#f${svg.id})"/><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="100" cy="${Y(arr[n])}" r="1.2" fill="${col}"/>`}
+function ladder(svg,p){const lo=Math.min(p.stop??p.entry,p.price,p.entry),hi=Math.max(p.price,p.entry),pad=(hi-lo)*.15||1,a=lo-pad,b=hi+pad,X=v=>((v-a)/(b-a)*100).toFixed(2);
+ const row=(v,c,t,y)=>v==null?'':`<line x1="${X(v)}" x2="${X(v)}" y1="8" y2="30" stroke="${c}" stroke-width="2" vector-effect="non-scaling-stroke"/><text x="${X(v)}" y="${y}" fill="${c}" font-size="3.6" text-anchor="${X(v)>78?'end':X(v)<22?'start':'middle'}" font-family="JetBrains Mono,monospace">${t} ${v}</text>`;
+ svg.innerHTML=`<rect x="${X(p.stop??p.entry)}" y="17" width="${X(p.price)-X(p.stop??p.entry)}" height="4" fill="${p.price>=p.entry?'#2ee6a0':'#ff5872'}" opacity=".25"/>`+row(p.stop,'#ff5872','STOP',36)+row(p.entry,'#4cc9f0','ENTRY',5)+row(p.price,'#e6edf3','NOW',36)}
+function maxDD(h){let pk=-Infinity,dd=0;for(const v of h){pk=Math.max(pk,v);dd=Math.max(dd,(1-v/pk)*100)}return dd}
+function parseRegime(){
+ regime=null;for(const l of (S.log||[])){const m=/SPY\s+([\d.]+)\s+(เหนือ|ต่ำกว่า)เส้น 200 วัน\s+([\d.]+)/.exec(l.msg||'');if(m){regime={spy:+m[1],up:m[2]==='เหนือ',sma:+m[3],t:l.t};break}}}
 function render(){
- if(!S)return;
- const st=S.start_equity||S.equity,ch=(S.equity/st-1)*100;
- $('#eqv').textContent=usd(S.equity);$('#eqc').textContent=fp(ch)+' จากเริ่มต้น';$('#eqc').className=ch>=0?'up':'dn';
+ if(!S)return;parseRegime();
+ const st=S.start_equity||S.equity,net=S.equity-st,ch=net/st*100,tr=S.trades||[],P=S.positions||[],w=tr.filter(t=>t.pnl>0).length;
+ $('#lab').textContent=S.label||'บัญชี';$('#ai').textContent=S.use_claude?'AI SKEPTIC':'NO AI';
+ const pe=$('#pnl');pe.textContent=usd(net,true);pe.className='pnl m '+(net>=0?'up':'dn');$('#pnlp').classList.toggle('glow',net>0);
+ $('#se').innerHTML=`START ${usd(st)} → <b style="color:var(--ink)">${usd(S.equity)}</b> <span class="${ch>=0?'up':'dn'}">${fp(ch)}</span>`;
+ $('#cash').textContent='CASH '+usd(S.cash);
+ const eh=(S.equity_hist||[]).map(x=>x[1]),dd=maxDD(eh.length?eh:[S.equity]),cdd=S.peak?(1-S.equity/S.peak)*100:0;
+ $('#k4').innerHTML=[['TRADES',tr.length],['WIN RATE',tr.length?Math.round(w/tr.length*100)+'%':'–'],['W / L',tr.length?w+' / '+(tr.length-w):'–'],['MAX DD',dd?'-'+dd.toFixed(2)+'%':'0%']].map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('');
+ const hb=$('#hi');if(cdd<.01&&net>0&&eh.length>1){hb.className='badge g';hb.textContent='▲ NEW HIGH'}else if(eh.length>1&&cdd>=.01){hb.className='badge r';hb.textContent='▼ PULLBACK '+cdd.toFixed(2)+'%'}else{hb.className='badge';hb.textContent=''}
+ line($('#eqch'),eh,net>=0?'#2ee6a0':'#ff5872',[[st,'#3a4656']]);$('#eqr').textContent=eh.length+' จุด';
  $('#dot').className='dot'+(S.market_open?' on':'');
- $('#stat').textContent=(S.market_open?'ตลาดเปิด':'ตลาดปิด')+' · อัปเดต '+ago(S.updated);
- const tr=S.trades||[],w=tr.filter(t=>t.pnl>0).length;
- $('#kpi').innerHTML=[['เงินสด','$'+Math.round(S.cash).toLocaleString('en-US')],['ถืออยู่',(S.positions||[]).length+' ตัว'],['ปิดแล้ว',tr.length+' ไม้'],['ชนะ',tr.length?Math.round(w/tr.length*100)+'%':'–']].map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('');
- const eh=(S.equity_hist||[]).map(x=>x[1]);line($('#eqch'),eh,ch>=0?'var(--g)':'var(--r)');
- const dd=S.peak?(1-S.equity/S.peak)*100:0;$('#eqr').textContent='ห่างจุดสูงสุด '+dd.toFixed(2)+'%';
- const P=S.positions||[];
- $('#pos').innerHTML=P.length?P.map(p=>`<tr><td><b>${esc(p.symbol)}</b><br><span class="empty">${esc(p.qty)} หุ้น @ ${esc(p.entry)}</span></td><td>${esc(p.price)}</td><td><span class="dn">${esc(p.stop??'–')}</span> / <span class="up">${esc(p.target??'–')}</span></td><td class="${p.pnl>=0?'up':'dn'}">${usd(p.pnl)}<br>${fp(p.pnl_pct)}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">ยังไม่มีสถานะ</td></tr>';
+ const rg=$('#reg');if(regime){rg.className='tag'+(regime.up?' on':'');rg.textContent=(regime.up?'▲ ':'▼ ')+'SPY '+regime.spy+(regime.up?' > ':' < ')+'200D '+regime.sma}else{rg.className='tag';rg.textContent='REGIME –'}
  const U=S.universe||[];
- $('#uni').innerHTML=U.length?U.slice(0,10).map(u=>`<tr><td><b>${esc(u.symbol)}</b> <span class="empty">${esc(u.price)}</span></td><td class="${u.ret20>=0?'up':'dn'}">${fp(u.ret20)}</td><td>${esc(u.score)}</td><td class="${u.status==='ซื้อแล้ว'?'up':(u.status==='ไม่ผ่าน'||u.status==='คะแนนต่ำ')?'dn':''}">${esc(u.status||'–')}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">ยังไม่มีข้อมูล รอบอทรันช่วงตลาดเปิด</td></tr>';
- $('#hm').innerHTML=U.length?U.slice(0,10).map(u=>`<b>${esc(u.symbol)}</b>`+(u.heat||[]).map(v=>{const o=Math.min(1,Math.abs(v)/3);return`<i title="${fp(v)}" style="background:${v>=0?'var(--g)':'var(--r)'};opacity:${(.15+o*.85).toFixed(2)}"></i>`}).join('')).join(''):'<span class="empty" style="grid-column:1/-1">ยังไม่มีข้อมูล</span>';
- $('#trd').innerHTML=tr.length?tr.slice(-10).reverse().map(t=>`<tr><td><b>${esc(t.symbol)}</b></td><td>${esc(t.entry)}</td><td>${esc(t.exit)}</td><td class="${t.pnl>=0?'up':'dn'}">${usd(t.pnl)}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">ยังไม่มีไม้ที่ปิด</td></tr>';
- {let last='',out='';const today=new Date().toDateString(),yest=new Date(Date.now()-864e5).toDateString();
-  for(const l of (S.log||[]).slice(0,120)){const d=new Date(l.t);const k=d.toDateString();
-   if(k!==last){last=k;const lab=k===today?'วันนี้':k===yest?'เมื่อวาน':'';
-    out+=`<li class="day"><b>${lab?lab+' · ':''}${d.toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'short',year:'numeric'})}</b></li>`}
-   out+=`<li><span class="empty">${hm(l.t)}</span><span><b>${esc(l.agent)}</b> <span class="${esc(l.kind)}">${esc(l.msg)}</span></span></li>`}
-  $('#log').innerHTML=out}
- lastAgentMsg={};(S.run||[]).forEach(r=>{if(r.agent in IDX)lastAgentMsg[r.agent]=r.msg});
- agents(-1);
+ const roll=U.map(u=>`<span><b>${esc(u.symbol)}</b>${esc(u.price)} <span class="${u.ret20>=0?'up':'dn'}">${fp(u.ret20)}</span></span>`).join('');
+ $('#roll').innerHTML=roll?roll+roll:'<span class="mu">ยังไม่มีข้อมูลสแกน</span>';
+ // nodes: positions first then universe
+ const seen=new Set();nodes=[];
+ P.forEach(p=>{const u=U.find(x=>x.symbol===p.symbol)||p.info;nodes.push(u?Object.assign({},u,{price:p.price,status:'ซื้อแล้ว'}):{symbol:p.symbol,price:p.price,score:'–',status:'ซื้อแล้ว',heat:[]});seen.add(p.symbol)});
+ U.forEach(u=>{if(!seen.has(u.symbol)&&nodes.length<14){nodes.push(u);seen.add(u.symbol)}});
+ if(focus>=nodes.length)focus=0;
+ $('#chips').innerHTML=nodes.map((n,i)=>`<button type="button" data-f="${i}" aria-pressed="${i===focus}"><i style="background:${COL[n.status]||'#5b6878'}"></i>${esc(n.symbol)}</button>`).join('');
+ detail();fills(tr,P);trace();risk(cdd,P.length);tabs();status();
 }
-function agents(on){$('#ag').innerHTML=AG.map(([k,d],i)=>`<div class="${i===on?'on':''}"><b>${k}</b><span>${esc(lastAgentMsg[k]||d)}</span></div>`).join('')}
-function replay(){
- const R=(S&&S.run||[]).filter(r=>r.agent in IDX);
- if(!R.length){hub.set(-1);$('#bub').innerHTML=S?(S.market_open?'รอบล่าสุดไม่มีงาน':'ตลาดปิด บอทพักอยู่ จะเริ่มทำงานเมื่อตลาดสหรัฐเปิด (ประมาณ 21:30 เวลาไทย)'):'กำลังโหลด…';return}
- const r=R[step%R.length];step++;
- hub.set(IDX[r.agent]);agents(IDX[r.agent]);
- $('#bub').innerHTML=`<b>${esc(r.agent)}</b><span class="${esc(r.kind)}">${esc(r.msg)}</span>`;
+function detail(){
+ const u=nodes[focus];const ban=$('#ban');
+ document.querySelectorAll('#chips button').forEach((b,i)=>b.setAttribute('aria-pressed',i===focus));
+ $('#cyc').textContent=nodes.length?(focus+1)+' / '+nodes.length+(pinned?' · ปักหมุด':''):'';
+ if(!u){ban.className='ban mu';ban.innerHTML='<small>ยังไม่มีข้อมูลสแกน</small>รอบอทรันช่วงตลาดเปิด';$('#mx').innerHTML='<span class="empty" style="grid-column:1/-1">ยังไม่มีข้อมูล</span>';$('#gate').innerHTML='';$('#cards').innerHTML='';return}
+ const[vc,vt]=verdict(u);ban.className='ban '+vc;ban.innerHTML=`<small>${esc(u.symbol)} · SCORE ${esc(u.score)}</small>${esc(vt)}`;
+ const p=parts(u);$('#mxs').textContent=u.symbol;
+ $('#mx').innerHTML=p?p.rows.map(([k,v,mx,d])=>{const w=Math.min(50,Math.abs(v)/mx*50);return`<span title="${esc(d)}">${k}</span><div class="bar"><i style="${v>=0?'left:50%':'right:50%'};width:${w}%;background:${v>0?'var(--g)':v<0?'var(--r)':'var(--mu)'}"></i></div><b class="${v>0?'up':v<0?'dn':'mu'}">${v>=0?'+':''}${Math.round(v)}</b>`}).join('')+`<span>รวม</span><div></div><b>${esc(u.score)}</b>`+(p.above?'':'<span class="empty" style="grid-column:1/-1">ต่ำกว่าเส้น 200 วัน กฎให้ 0 คะแนนทันที</span>'):'<span class="empty" style="grid-column:1/-1">ไม่มีรายละเอียดคะแนน</span>';
+ const sc=Number(u.score)||0,gb=$('#gb');gb.className='badge '+(sc>=MIN?'g':'r');gb.textContent=sc>=MIN?'PASS':'BELOW';
+ $('#gate').innerHTML=`<div class="row"><span>${esc(u.symbol)} score</span><b class="m">${esc(u.score)} / 100</b></div><div class="gauge"><i style="width:${Math.max(0,Math.min(100,sc))}%;background:linear-gradient(90deg,var(--r),var(--a) ${MIN}%,var(--g))"></i><u style="left:${MIN}%"></u></div><div class="row mu"><span>0</span><span>เกณฑ์ ${MIN}</span><span>100</span></div>
+ <div class="row"><span>ATR 14 วัน</span><b class="m">${u.atr_pct!=null?u.atr_pct+'%':'–'}</b></div><div class="row"><span>Stop เริ่มต้น</span><b class="m dn">${u.atr!=null?'$'+Math.max(u.price-2*u.atr,u.price*.92).toFixed(2):'–'}</b></div><div class="row"><span>สถานะ</span><b>${esc(u.status||'–')}</b></div>`;
+ // mini charts: focus + top other position
+ const P=S.positions||[],others=[u];const q=nodes.find((n,i)=>i!==focus&&n.status==='ซื้อแล้ว')||nodes.find((n,i)=>i!==focus);if(q)others.push(q);
+ $('#cards').innerHTML=others.map((n,i)=>{const pos=P.find(x=>x.symbol===n.symbol),c=closes(n),col=c[c.length-1]>=c[0]?'#2ee6a0':'#ff5872';
+  return`<section class="pn${pos?' glow':''}"><h2><span style="color:var(--ink);font-size:13px">${esc(n.symbol)}</span><span class="m" style="color:var(--ink)">$${esc(n.price)}</span><span class="badge ${pos?'g':n.score>=MIN?'a':''}">${pos?'● HOLD':'○ SCANNING'}</span></h2><svg class="ch" id="mc${i}" viewBox="0 0 100 40" preserveAspectRatio="none"></svg><div class="row mu"><span>${pos?'ENTRY '+pos.entry+' · STOP '+(pos.stop??'–'):'12 วันล่าสุด'}</span><span class="${pos?(pos.pnl>=0?'up':'dn'):''}">${pos?usd(pos.pnl,true)+' '+fp(pos.pnl_pct):'20D '+fp(n.ret20)}</span></div></section>`}).join('');
+ others.forEach((n,i)=>{const pos=P.find(x=>x.symbol===n.symbol),c=closes(n);if(c.length<2&&pos){ladder($('#mc'+i),pos);return}line($('#mc'+i),c,c[c.length-1]>=c[0]?'#2ee6a0':'#ff5872',pos?[[pos.entry,'#4cc9f0'],[pos.stop,'#ff5872']]:[])});
 }
+function risk(cdd,np){
+ const pause=S.pause_until,half=(S.trades||[]).slice(-3).filter(t=>t.pnl<0).length>=3||cdd>5,rb=$('#rb');
+ rb.className='badge '+(pause?'r':half?'a':'g');rb.textContent=pause?'PAUSED':half?'HALF SIZE':'NORMAL';
+ $('#risk').innerHTML=`<div class="row"><span>ถือ</span><b class="m">${np} / 8 ตัว</b></div><div class="gauge"><i style="width:${np/8*100}%;background:var(--c)"></i></div>
+ <div class="row"><span>ห่างจุดสูงสุด</span><b class="m ${cdd>5?'dn':''}">${cdd.toFixed(2)}%</b></div><div class="gauge"><i style="width:${Math.min(100,cdd/10*100)}%;background:${cdd>5?'var(--r)':'var(--a)'}"></i><u style="left:50%"></u></div><div class="row mu"><span>0%</span><span>5% ครึ่งไม้</span><span>10% พัก</span></div>
+ <div class="row"><span>เสี่ยงต่อไม้</span><b class="m">${half?'0.5%':'1%'} ของพอร์ต</b></div>${pause?`<div class="row"><span>พักซื้อถึง</span><b class="m dn">${esc(pause)}</b></div>`:''}`}
+function fills(tr,P){
+ const a=P.map(p=>`<div><em style="background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)">HOLD</em><span><b>${esc(p.symbol)}</b> <span class="mu">${esc(p.qty)} @ ${esc(p.entry)} → ${esc(p.price)}</span></span><b class="${p.pnl>=0?'up':'dn'}">${usd(p.pnl,true)}</b></div>`);
+ const b=tr.slice(-8).reverse().map(t=>`<div><em style="background:color-mix(in srgb,var(--${t.pnl>=0?'g':'r'}) 18%,transparent);color:var(--${t.pnl>=0?'g':'r'})">${t.pnl>=0?'TP':'SL'}</em><span><b>${esc(t.symbol)}</b> <span class="mu">${esc(t.entry)} → ${esc(t.exit)}</span></span><b class="${t.pnl>=0?'up':'dn'}">${usd(t.pnl,true)}</b></div>`);
+ $('#fl').innerHTML=a.concat(b).join('')||'<span class="empty">ยังไม่มีสถานะและไม้ที่ปิด</span>';$('#fc').textContent=P.length+' ถือ · '+tr.length+' ปิด'}
+function trace(){
+ let last='',out='';const today=new Date().toDateString(),yest=new Date(Date.now()-864e5).toDateString(),L=(S.log||[]).slice(0,120);
+ for(const l of L){const d=new Date(l.t),k=d.toDateString();
+  if(k!==last){last=k;const lab=k===today?'วันนี้ · ':k===yest?'เมื่อวาน · ':'';out+=`<li class="day">${lab}${d.toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'short',year:'numeric'})}</li>`}
+  out+=`<li><span class="mu">${hm(l.t)}</span><span class="ag">${esc((l.agent||'').toLowerCase())}</span><span class="${esc(l.kind)}">${esc(l.msg)}</span></li>`}
+ $('#log').innerHTML=out||'<li class="empty">ยังไม่มีบันทึก</li>';$('#lc').textContent=(S.log||[]).length+' msgs'}
+function tabs(){const el=$('#acc');if(!ST.b){el.style.display='none';return}el.style.display='flex';
+ el.innerHTML=[['a',ST.a,'A · กฎล้วน'],['b',ST.b,'B · กฎ + AI']].map(([k,x,l])=>{if(!x)return'';const c=(x.equity/(x.start_equity||x.equity)-1)*100;
+  return`<button type="button" data-acc="${k}" aria-pressed="${k===cur}"><b>${esc(x.label||l)}</b><span class="m">${usd(x.equity)} <span class="${c>=0?'up':'dn'}">${fp(c)}</span></span></button>`}).join('')}
+function status(){if(!S)return;let s=(S.market_open?'ตลาดสหรัฐฯ เปิด':'ตลาดสหรัฐฯ ปิด')+' · อัปเดต '+ago(S.updated);
+ if(!S.market_open&&S.next_open){const d=new Date(S.next_open);if(!isNaN(d))s+=' · เปิด '+d.toLocaleString('th-TH',{weekday:'short',hour:'2-digit',minute:'2-digit'})}$('#stat').textContent=s}
 async function get(f){try{const r=await fetch(f+'?t='+Date.now(),{cache:'no-store'});return r.ok?await r.json():null}catch(e){return null}}
-function tabs(){
- const el=$('#acc');if(!ST.b){el.style.display='none';return}
- el.style.display='flex';
- el.innerHTML=[['a',ST.a,'A · กฎล้วน'],['b',ST.b,'B · กฎ + Claude']].map(([k,x,l])=>{if(!x)return'';const c=(x.equity/(x.start_equity||x.equity)-1)*100;
-  return`<button type="button" data-acc="${k}" aria-pressed="${k===cur}"><b>${esc(x.label||l)}</b>${usd(x.equity)} <span class="${c>=0?'up':'dn'}">${fp(c)}</span></button>`}).join('');
-}
-async function load(){
- const [a,b]=await Promise.all([get('state.json'),get('state_b.json')]);
- if(a)ST.a=a;if(b)ST.b=b;
- S=ST[cur]||ST.a||null;tabs();
- if(S)render();else{$('#stat').textContent='ยังไม่มีข้อมูล รอบอทรันรอบแรก';$('#bub').textContent='ยังไม่พบ state.json'}
-}
-document.addEventListener('click',e=>{const t=e.target.closest('[data-acc]');if(!t)return;cur=t.dataset.acc;S=ST[cur];step=0;tabs();render()});
-load();setInterval(load,60000);setInterval(replay,1800);setInterval(()=>S&&($('#stat').textContent=(S.market_open?'ตลาดเปิด':'ตลาดปิด')+' · อัปเดต '+ago(S.updated)),30000);
+async function load(){const[a,b]=await Promise.all([get('state.json'),get('state_b.json')]);if(a)ST.a=a;if(b)ST.b=b;S=ST[cur]||ST.a||ST.b||null;
+ if(S)render();else{$('#stat').textContent='ยังไม่มีข้อมูล รอบอทรันรอบแรก';detail()}}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-acc]');if(t){cur=t.dataset.acc;S=ST[cur];focus=0;pinned=false;render();return}
+ const f=e.target.closest('[data-f]');if(f){const i=+f.dataset.f;pinned=!(pinned&&i===focus);focus=i;detail()}});
+setInterval(()=>{if(!pinned&&nodes.length>1&&!STILL){focus=(focus+1)%nodes.length;detail()}},3500);
+setInterval(()=>{$('#clk').textContent=new Date().toLocaleTimeString('th-TH',{hour12:false})+' ไทย'},1000);
+setInterval(status,30000);load();setInterval(load,60000);
 }
 </script>
 </body></html>

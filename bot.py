@@ -149,7 +149,7 @@ def regime_ok():
         "up" if ok else "dn")
     return ok
 
-def fund(symbols):
+def fund(symbols, quiet=False):
     if not symbols:
         return []
     req = StockBarsRequest(symbol_or_symbols=symbols, timeframe=TimeFrame.Day,
@@ -182,7 +182,8 @@ def fund(symbols):
                     "score": int(round(score)), "heat": heat, "status": ""})
     out.sort(key=lambda x: -x["score"])
     top = ", ".join(f"{x['symbol']} {x['score']}" for x in out[:5])
-    say("FUND", f"ให้คะแนน {len(out)} ตัว สูงสุด: {top or '-'}")
+    if not quiet:
+        say("FUND", f"ให้คะแนน {len(out)} ตัว สูงสุด: {top or '-'}")
     return out
 
 def book(symbol):
@@ -454,6 +455,15 @@ def run_once():
                            "pnl_pct": round(float(p.unrealized_plpc) * 100, 2),
                            "stop": meta.get(p.symbol, {}).get("stop"), "target": meta.get(p.symbol, {}).get("target")}
                           for p in positions]
+    # ข้อมูลกราฟ/คะแนนของหุ้นที่ถืออยู่ ไว้แสดงใน Dashboard เท่านั้น ไม่มีผลต่อการซื้อขาย
+    if positions:
+        try:
+            info = {x["symbol"]: x for x in fund(list(dict.fromkeys(p.symbol for p in positions)), quiet=True)}
+            for sp in state["positions"]:
+                if sp["symbol"] in info:
+                    sp["info"] = info[sp["symbol"]]
+        except Exception as e:
+            print("dashboard info skipped:", e.__class__.__name__, str(e)[:200])
     state.update({"label": BOT_LABEL, "use_claude": USE_CLAUDE, "updated": now(), "equity": round(equity, 2), "cash": round(float(acct.cash), 2),
                   "next_open": clock.next_open.isoformat() if clock.next_open else None})
     state["run"] = RUN
